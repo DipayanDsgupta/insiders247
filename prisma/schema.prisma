@@ -1,0 +1,86 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id                  String    @id @default(cuid())
+  name                String
+  slug                String    @unique
+  logoUrl             String?
+  bannerUrl           String?
+  website             String?
+  industry            String    @default("Technology & Services")
+  headquarters        String    @default("Remote / Global")
+  companySize         String?
+  description         String
+  referralInfo        String?
+  isVerified          Boolean   @default(true)
+  atsProvider         String?
+  atsSlug             String?
+  linkedinSyncEnabled Boolean   @default(false)
+  syncKeyword         String?
+  lastSyncedAt        DateTime?
+  jobs                Job[]
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([slug])
+  @@index([linkedinSyncEnabled])
+}
+
+model Job {
+  id             String          @id @default(cuid())
+  slug           String          @unique
+  externalId     String?         @unique
+  sourcePlatform String          @default("Manual")
+  title          String
+  companyId      String
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  referralUrl    String
+  sourceUrl      String?
+  summary        String
+  description    String
+  category       String          @default("Freelance & Contract")
+  jobType        String          @default("Freelance")
+  workplaceType  String          @default("Remote")
+  location       String          @default("Worldwide")
+  languages      String          @default("English")
+  compensation   String?
+  referralReward String?
+  skillsJson     String          @default("[]")
+  isFeatured     Boolean         @default(false)
+  isActive       Boolean         @default(true)
+  clickCount     Int             @default(0)
+  clicks         ReferralClick[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([companyId])
+  @@index([isActive, isFeatured, createdAt])
+  @@index([category])
+}
+
+model ReferralClick {
+  id        String   @id @default(cuid())
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  referrer  String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([jobId, createdAt])
+}
+
+model SyncConfig {
+  id                String   @id @default("default")
+  jsearchApiKey     String?
+  serpApiKey        String?
+  maxJobsPerCompany Int      @default(5)
+  remoteOnly        Boolean  @default(false)
+  updatedAt         DateTime @updatedAt
+}
