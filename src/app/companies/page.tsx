@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Companies Directory",
   description:
-    "Browse companies offering freelance roles, remote contracts, and referral opportunities on Insiders247.",
+    "Browse companies offering freelance roles, remote contracts, and career opportunities on Insiders247.",
 };
 
 export default async function CompaniesPage() {

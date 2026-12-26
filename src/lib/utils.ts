@@ -60,7 +60,7 @@ export function getCompanyInitials(name: string): string {
 }
 
 const AVATAR_TONES = [
-  "bg-[#0a66c2] text-white",
+  "bg-[#4f46e5] text-white",
   "bg-[#1e3a8a] text-white",
   "bg-[#0f766e] text-white",
   "bg-[#4338ca] text-white",
@@ -74,4 +74,52 @@ export function getCompanyTone(name: string): string {
     hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
   }
   return AVATAR_TONES[hash % AVATAR_TONES.length];
+}
+
+export function formatSummaryPreview(
+  rawSummary: string | null | undefined,
+  maxLen = 210
+): string {
+  if (!rawSummary) return "";
+  const cleaned = rawSummary
+    .replace(/^#{1,4}\s+/gm, "")
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!cleaned) return "";
+
+  if (cleaned.length <= maxLen) {
+    if (/[.!?…]$/.test(cleaned) || cleaned.length < 90) {
+      return cleaned;
+    }
+    const lastSpace = cleaned.lastIndexOf(" ");
+    const trimmed = lastSpace > 60 ? cleaned.slice(0, lastSpace) : cleaned;
+    return `${trimmed.replace(/[,;:\-]+$/, "")}…`;
+  }
+
+  // Try to fit up to first full sentence within maxLen
+  const slice = cleaned.slice(0, maxLen);
+  const sentenceEnd = Math.max(
+    slice.lastIndexOf(". "),
+    slice.lastIndexOf("! "),
+    slice.lastIndexOf("? ")
+  );
+  if (sentenceEnd >= 80) {
+    return slice.slice(0, sentenceEnd + 1);
+  }
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace > 80 ? slice.slice(0, lastSpace) : slice;
+  return `${cut.replace(/[,;:\-]+$/, "")}…`;
+}
+
+export function isSummaryRedundant(
+  summary: string | null | undefined,
+  description: string | null | undefined
+): boolean {
+  if (!summary || !description) return !summary;
+  const s = summary.replace(/…$/, "").trim().toLowerCase().slice(0, 60);
+  if (s.length < 20) return false;
+  return description.toLowerCase().includes(s) && description.trim().length > 80;
 }

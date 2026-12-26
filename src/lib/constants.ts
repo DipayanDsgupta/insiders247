@@ -1,16 +1,17 @@
 export const APP_NAME = "Insiders247";
-export const APP_TAGLINE = "Curated Freelance & Referral Opportunities";
-export const APP_VERSION = "0.5.0";
+export const APP_TAGLINE = "Curated Freelance & Remote Opportunities";
+export const APP_VERSION = "0.7.0";
 
 export const JOB_CATEGORIES = [
   "AI & Data Training",
   "Software & Engineering",
+  "Healthcare & Medical",
   "Design & Creative",
   "Writing & Content",
   "Marketing & Growth",
   "Operations & Support",
   "Finance & Consulting",
-  "Referral Program",
+  "Partner & Ambassador",
   "Freelance & Contract",
 ] as const;
 
@@ -19,7 +20,7 @@ export const JOB_TYPES = [
   "Contract",
   "Part-Time",
   "Full-Time",
-  "Referral Bonus",
+  "Project Bonus",
 ] as const;
 
 export const WORKPLACE_TYPES = ["Remote", "Hybrid", "On-site"] as const;

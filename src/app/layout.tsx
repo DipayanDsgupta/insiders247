@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { APP_NAME, APP_TAGLINE } from "@/lib/constants";
-import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
+import { LocationSessionGate } from "@/components/LocationSessionGate";
+import { Navbar } from "@/components/Navbar";
+import { NavigationProgress } from "@/components/NavigationProgress";
+import { ThemeProvider } from "@/components/ThemeProvider";
+import { VisitTracker } from "@/components/VisitTracker";
+import { getCurrentUser } from "@/lib/auth";
+import { APP_NAME, APP_TAGLINE } from "@/lib/constants";
 
 export const metadata: Metadata = {
   title: {
@@ -10,20 +15,41 @@ export const metadata: Metadata = {
     template: `%s | ${APP_NAME}`,
   },
   description:
-    "Discover curated freelance, remote, and professional opportunities with direct referral access across top global companies.",
+    "Discover curated freelance, remote, and full-time career opportunities across vetted global companies.",
 };
 
-export default function RootLayout({
+const THEME_INIT_SCRIPT = `
+try {
+  if (localStorage.getItem('insiders247_theme') === 'dark') {
+    document.documentElement.classList.add('dark');
+  }
+} catch (e) {}
+`;
+
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const currentUser = await getCurrentUser();
+
   return (
-    <html lang="en" className="h-full antialiased">
-      <body className="min-h-full flex flex-col bg-[#f4f2ee] text-[#191919]">
-        <Navbar />
-        <main className="flex-1">{children}</main>
-        <Footer />
+    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-full flex flex-col bg-[#f8fafc] text-[#0f172a]">
+        <ThemeProvider>
+          <NavigationProgress />
+          <VisitTracker />
+          <LocationSessionGate isSignedIn={Boolean(currentUser)} />
+          <Navbar
+            key={currentUser?.id ?? "guest"}
+            initialUser={currentUser}
+          />
+          <main className="flex-1 animate-page-enter">{children}</main>
+          <Footer />
+        </ThemeProvider>
       </body>
     </html>
   );

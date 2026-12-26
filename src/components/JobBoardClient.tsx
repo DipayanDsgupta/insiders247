@@ -9,7 +9,6 @@ import {
   Check,
   Clock,
   Copy,
-  ExternalLink,
   Filter,
   Globe,
   Languages,
@@ -20,6 +19,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { ApplyJobButton } from "@/components/ApplyJobButton";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { RichDescription } from "@/components/RichDescription";
 import {
@@ -28,7 +28,12 @@ import {
   WORKPLACE_TYPES,
 } from "@/lib/constants";
 import type { CompanyWithCount, JobWithCompany } from "@/lib/types";
-import { formatRelativeTime, parseSkills } from "@/lib/utils";
+import {
+  formatRelativeTime,
+  formatSummaryPreview,
+  isSummaryRedundant,
+  parseSkills,
+} from "@/lib/utils";
 
 interface JobBoardClientProps {
   initialJobs: JobWithCompany[];
@@ -55,6 +60,7 @@ export function JobBoardClient({
   const [jobType, setJobType] = useState("All");
   const [companySlug, setCompanySlug] = useState(initialCompanySlug);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
 
   const filteredJobs = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -118,14 +124,6 @@ export function JobBoardClient({
     }
   }
 
-  function getHostLabel(url: string): string {
-    try {
-      return new URL(url).hostname.replace(/^www\./, "");
-    } catch {
-      return "Partner site";
-    }
-  }
-
   const activeCategories = useMemo(() => {
     const counts = new Map<string, number>();
     for (const job of initialJobs) {
@@ -137,46 +135,45 @@ export function JobBoardClient({
   return (
     <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6">
       {showHero && (
-        <section className="mb-5 rounded-xl border border-[#e0dfdc] bg-white p-5 sm:p-6 shadow-2xs">
+        <section className="mb-5 rounded-xl border border-[#e2e8f0] bg-white p-5 sm:p-6 shadow-2xs">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="max-w-2xl">
-              <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-[#edf3f8] px-3 py-1 text-xs font-semibold text-[#0a66c2]">
+              <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-[#eef2ff] px-3 py-1 text-xs font-semibold text-[#4f46e5]">
                 <Sparkles className="h-3.5 w-3.5" />
-                Verified Refer &amp; Earn Opportunities
+                Verified Career &amp; Freelance Opportunities
               </div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#191919]">
-                Curated freelance &amp; remote roles with built-in referral access
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0f172a]">
+                Curated freelance &amp; remote roles across top companies
               </h1>
               <p className="mt-1.5 text-sm text-[#5e5e5e]">
-                Explore flexible contracts, AI training projects, and global partner
-                programs across vetted companies—every apply link preserves direct
-                referral attribution.
+                Explore flexible contracts, AI training projects, and global
+                remote roles with direct official application links.
               </p>
             </div>
 
             <div className="grid grid-cols-3 gap-2.5 sm:gap-3 shrink-0">
-              <div className="rounded-lg border border-[#e0dfdc] bg-[#faf9f7] px-3.5 py-2.5 text-center">
-                <div className="text-lg sm:text-xl font-bold text-[#0a66c2]">
+              <div className="rounded-lg border border-[#e2e8f0] bg-[#faf9f7] px-3.5 py-2.5 text-center">
+                <div className="text-lg sm:text-xl font-bold text-[#4f46e5]">
                   {initialJobs.length}
                 </div>
                 <div className="text-[11px] font-medium text-[#5e5e5e]">
                   Active Roles
                 </div>
               </div>
-              <div className="rounded-lg border border-[#e0dfdc] bg-[#faf9f7] px-3.5 py-2.5 text-center">
-                <div className="text-lg sm:text-xl font-bold text-[#191919]">
+              <div className="rounded-lg border border-[#e2e8f0] bg-[#faf9f7] px-3.5 py-2.5 text-center">
+                <div className="text-lg sm:text-xl font-bold text-[#0f172a]">
                   {companies.length}
                 </div>
                 <div className="text-[11px] font-medium text-[#5e5e5e]">
                   Companies
                 </div>
               </div>
-              <div className="rounded-lg border border-[#e0dfdc] bg-[#e8f5ee] px-3.5 py-2.5 text-center">
+              <div className="rounded-lg border border-[#e2e8f0] bg-[#e8f5ee] px-3.5 py-2.5 text-center">
                 <div className="text-lg sm:text-xl font-bold text-[#057642]">
                   100%
                 </div>
                 <div className="text-[11px] font-medium text-[#057642]">
-                  Referral Ready
+                  Direct Apply
                 </div>
               </div>
             </div>
@@ -189,8 +186,8 @@ export function JobBoardClient({
               onClick={() => setCategory("All")}
               className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 category === "All"
-                  ? "bg-[#0a66c2] text-white"
-                  : "border border-[#e0dfdc] bg-white text-[#5e5e5e] hover:bg-[#f4f2ee] hover:text-[#191919]"
+                  ? "bg-[#4f46e5] text-white"
+                  : "border border-[#e2e8f0] bg-white text-[#5e5e5e] hover:bg-[#f8fafc] hover:text-[#0f172a]"
               }`}
             >
               All Roles ({initialJobs.length})
@@ -202,8 +199,8 @@ export function JobBoardClient({
                 onClick={() => setCategory(cat)}
                 className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                   category === cat
-                    ? "bg-[#0a66c2] text-white"
-                    : "border border-[#e0dfdc] bg-white text-[#5e5e5e] hover:bg-[#f4f2ee] hover:text-[#191919]"
+                    ? "bg-[#4f46e5] text-white"
+                    : "border border-[#e2e8f0] bg-white text-[#5e5e5e] hover:bg-[#f8fafc] hover:text-[#0f172a]"
                 }`}
               >
                 {cat}
@@ -214,7 +211,7 @@ export function JobBoardClient({
       )}
 
       {/* Search & Filter Toolbar */}
-      <section className="mb-4 rounded-xl border border-[#e0dfdc] bg-white p-3.5 sm:p-4 shadow-2xs">
+      <section className="mb-4 rounded-xl border border-[#e2e8f0] bg-white p-3.5 sm:p-4 shadow-2xs">
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
           <div className="relative lg:col-span-4">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#666666]" />
@@ -223,7 +220,7 @@ export function JobBoardClient({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Title, skill, language, or company..."
-              className="h-10 w-full rounded-lg border border-[#d0cec8] bg-white pl-9 pr-3 text-sm text-[#191919] placeholder:text-[#666666] focus:border-[#0a66c2] focus:outline-none"
+              className="h-10 w-full rounded-lg border border-[#cbd5e1] bg-white pl-9 pr-3 text-sm text-[#0f172a] placeholder:text-[#666666] focus:border-[#4f46e5] focus:outline-none"
             />
           </div>
 
@@ -232,7 +229,7 @@ export function JobBoardClient({
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               aria-label="Filter by category"
-              className="h-10 w-full rounded-lg border border-[#d0cec8] bg-white px-3 text-sm text-[#191919] focus:border-[#0a66c2] focus:outline-none"
+              className="h-10 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-sm text-[#0f172a] focus:border-[#4f46e5] focus:outline-none"
             >
               <option value="All">All Categories</option>
               {JOB_CATEGORIES.map((c) => (
@@ -248,7 +245,7 @@ export function JobBoardClient({
               value={companySlug}
               onChange={(e) => setCompanySlug(e.target.value)}
               aria-label="Filter by company"
-              className="h-10 w-full rounded-lg border border-[#d0cec8] bg-white px-3 text-sm text-[#191919] focus:border-[#0a66c2] focus:outline-none"
+              className="h-10 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-sm text-[#0f172a] focus:border-[#4f46e5] focus:outline-none"
             >
               <option value="All">All Companies</option>
               {companies.map((c) => (
@@ -264,7 +261,7 @@ export function JobBoardClient({
               value={jobType}
               onChange={(e) => setJobType(e.target.value)}
               aria-label="Filter by job type"
-              className="h-10 w-full rounded-lg border border-[#d0cec8] bg-white px-3 text-sm text-[#191919] focus:border-[#0a66c2] focus:outline-none"
+              className="h-10 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-sm text-[#0f172a] focus:border-[#4f46e5] focus:outline-none"
             >
               <option value="All">All Job Types</option>
               {JOB_TYPES.map((t) => (
@@ -280,7 +277,7 @@ export function JobBoardClient({
               value={workplace}
               onChange={(e) => setWorkplace(e.target.value)}
               aria-label="Filter by workplace"
-              className="h-10 w-full rounded-lg border border-[#d0cec8] bg-white px-3 text-sm text-[#191919] focus:border-[#0a66c2] focus:outline-none"
+              className="h-10 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 text-sm text-[#0f172a] focus:border-[#4f46e5] focus:outline-none"
             >
               <option value="All">Any Workplace</option>
               {WORKPLACE_TYPES.map((w) => (
@@ -295,7 +292,7 @@ export function JobBoardClient({
                 type="button"
                 onClick={clearFilters}
                 title="Clear filters"
-                className="inline-flex h-10 shrink-0 items-center justify-center rounded-lg border border-[#d0cec8] px-2.5 text-xs font-semibold text-[#5e5e5e] hover:bg-[#f4f2ee] hover:text-[#191919]"
+                className="inline-flex h-10 shrink-0 items-center justify-center rounded-lg border border-[#cbd5e1] px-2.5 text-xs font-semibold text-[#5e5e5e] hover:bg-[#f8fafc] hover:text-[#0f172a]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -306,24 +303,41 @@ export function JobBoardClient({
         <div className="mt-2.5 flex items-center justify-between text-xs text-[#666666]">
           <span className="inline-flex items-center gap-1.5">
             <Filter className="h-3.5 w-3.5" />
-            Showing <strong className="text-[#191919]">{filteredJobs.length}</strong>{" "}
+            Showing <strong className="text-[#0f172a]">{filteredJobs.length}</strong>{" "}
             {filteredJobs.length === 1 ? "opportunity" : "opportunities"}
           </span>
-          <Link
-            href="/companies"
-            className="inline-flex items-center gap-1 font-semibold text-[#0a66c2] hover:underline"
-          >
-            <Building2 className="h-3.5 w-3.5" />
-            Browse by Company
-          </Link>
         </div>
       </section>
 
       {/* LinkedIn-Style Split Pane */}
-      {filteredJobs.length === 0 ? (
-        <div className="rounded-xl border border-[#e0dfdc] bg-white p-12 text-center">
+      {initialJobs.length === 0 ? (
+        <div className="rounded-xl border border-[#e2e8f0] bg-white p-12 text-center">
+          <Briefcase className="mx-auto h-10 w-10 text-[#4f46e5]" />
+          <h2 className="mt-3 text-lg font-semibold text-[#0f172a]">
+            No opportunities posted yet
+          </h2>
+          <p className="mt-1 text-sm text-[#5e5e5e]">
+            Fresh freelance and remote roles are being curated—check back soon or create a free account for updates.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+            <Link
+              href="/signup"
+              className="inline-flex items-center rounded-full bg-[#4f46e5] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4338ca]"
+            >
+              Join Free with PIN
+            </Link>
+            <Link
+              href="/companies"
+              className="inline-flex items-center rounded-full border border-[#cbd5e1] px-5 py-2 text-sm font-semibold text-[#0f172a] hover:bg-[#f8fafc]"
+            >
+              Browse Companies
+            </Link>
+          </div>
+        </div>
+      ) : filteredJobs.length === 0 ? (
+        <div className="rounded-xl border border-[#e2e8f0] bg-white p-12 text-center">
           <Briefcase className="mx-auto h-10 w-10 text-[#9ca3af]" />
-          <h2 className="mt-3 text-lg font-semibold text-[#191919]">
+          <h2 className="mt-3 text-lg font-semibold text-[#0f172a]">
             No matching opportunities found
           </h2>
           <p className="mt-1 text-sm text-[#5e5e5e]">
@@ -332,7 +346,7 @@ export function JobBoardClient({
           <button
             type="button"
             onClick={clearFilters}
-            className="mt-4 rounded-full bg-[#0a66c2] px-5 py-2 text-sm font-semibold text-white hover:bg-[#004182]"
+            className="mt-4 rounded-full bg-[#4f46e5] px-5 py-2 text-sm font-semibold text-white hover:bg-[#4338ca]"
           >
             Reset Filters
           </button>
@@ -348,17 +362,21 @@ export function JobBoardClient({
                   key={job.id}
                   role="button"
                   tabIndex={0}
-                  onClick={() => setSelectedJobId(job.id)}
+                  onClick={() => {
+                    setSelectedJobId(job.id);
+                    setMobileDetailOpen(true);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       setSelectedJobId(job.id);
+                      setMobileDetailOpen(true);
                     }
                   }}
-                  className={`w-full cursor-pointer rounded-xl border bg-white p-4 text-left transition-all ${
+                  className={`card-interactive w-full cursor-pointer rounded-xl border bg-white p-4 text-left ${
                     isSelected
-                      ? "border-[#0a66c2] border-l-4 shadow-sm bg-[#f8fbff]"
-                      : "border-[#e0dfdc] hover:border-[#b9b6af] hover:shadow-2xs"
+                      ? "border-[#4f46e5] border-l-4 shadow-sm bg-[#eef2ff]/60"
+                      : "border-[#e2e8f0] hover:border-[#c7d2fe] hover:shadow-xs"
                   }`}
                 >
                   <div className="flex items-start gap-3">
@@ -369,20 +387,20 @@ export function JobBoardClient({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-[15px] font-semibold leading-snug text-[#0a66c2] line-clamp-2">
+                        <h3 className="text-[15px] font-semibold leading-snug text-[#4f46e5] line-clamp-2">
                           {job.title}
                         </h3>
                         {job.isFeatured && (
-                          <span className="shrink-0 rounded-full bg-[#edf3f8] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#0a66c2]">
+                          <span className="shrink-0 rounded-full bg-[#eef2ff] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#4f46e5]">
                             Featured
                           </span>
                         )}
                       </div>
 
-                      <div className="mt-0.5 flex items-center gap-1 text-sm font-medium text-[#191919]">
+                      <div className="mt-0.5 flex items-center gap-1 text-sm font-medium text-[#0f172a]">
                         <span className="truncate">{job.company.name}</span>
                         {job.company.isVerified && (
-                          <BadgeCheck className="h-4 w-4 shrink-0 text-[#0a66c2]" />
+                          <BadgeCheck className="h-4 w-4 shrink-0 text-[#4f46e5]" />
                         )}
                       </div>
 
@@ -391,8 +409,14 @@ export function JobBoardClient({
                           <MapPin className="h-3.5 w-3.5 text-[#666666]" />
                           {job.location}
                         </span>
-                        <span>•</span>
-                        <span>{job.workplaceType}</span>
+                        {job.workplaceType &&
+                          job.workplaceType.trim().toLowerCase() !==
+                            job.location.trim().toLowerCase() && (
+                            <>
+                              <span>•</span>
+                              <span>{job.workplaceType}</span>
+                            </>
+                          )}
                         <span>•</span>
                         <span>{job.jobType}</span>
                       </div>
@@ -404,8 +428,8 @@ export function JobBoardClient({
                             {job.compensation}
                           </span>
                         )}
-                        <span className="inline-flex items-center gap-1 rounded-md bg-[#f4f2ee] px-2 py-0.5 text-[11px] font-medium text-[#475569]">
-                          Referral Link Included
+                        <span className="inline-flex items-center gap-1 rounded-md bg-[#f8fafc] px-2 py-0.5 text-[11px] font-medium text-[#475569]">
+                          {job.category}
                         </span>
                       </div>
 
@@ -419,7 +443,7 @@ export function JobBoardClient({
                           <Link
                             href={`/jobs/${job.slug}`}
                             onClick={(e) => e.stopPropagation()}
-                            className="font-semibold text-[#0a66c2] hover:underline lg:hidden"
+                            className="font-semibold text-[#4f46e5] hover:underline lg:hidden"
                           >
                             Details →
                           </Link>
@@ -432,10 +456,38 @@ export function JobBoardClient({
             })}
           </div>
 
-          {/* Right Column: Sticky LinkedIn-style Job Detail Pane */}
+          {/* Right Column: Sticky LinkedIn-style Job Detail Pane (Drawer on Mobile/Tablet) */}
           {activeJob && (
-            <div className="lg:col-span-7 lg:sticky lg:top-[72px]">
-              <div className="rounded-xl border border-[#e0dfdc] bg-white p-5 sm:p-6 shadow-2xs lg:max-h-[calc(100vh-92px)] lg:overflow-y-auto thin-scrollbar">
+            <div
+              className={`${
+                mobileDetailOpen
+                  ? "fixed inset-0 z-50 overflow-y-auto bg-[#f8fafc] p-3 sm:p-5"
+                  : "hidden"
+              } lg:block lg:static lg:inset-auto lg:z-auto lg:bg-transparent lg:overflow-visible lg:p-0 lg:col-span-7 lg:sticky lg:top-[72px]`}
+            >
+              {mobileDetailOpen && (
+                <div className="mb-3 flex items-center justify-between lg:hidden">
+                  <button
+                    type="button"
+                    onClick={() => setMobileDetailOpen(false)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#cbd5e1] bg-white px-4 py-1.5 text-xs font-semibold text-[#0f172a]"
+                  >
+                    ← Back to Jobs
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMobileDetailOpen(false)}
+                    aria-label="Close job detail"
+                    className="rounded-full bg-white p-1.5 border border-[#cbd5e1] text-[#5e5e5e]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+              <div
+                key={activeJob.id}
+                className="animate-page-enter rounded-xl border border-[#e2e8f0] bg-white p-4 sm:p-6 shadow-2xs lg:max-h-[calc(100vh-92px)] lg:overflow-y-auto thin-scrollbar"
+              >
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="flex items-start gap-3.5 min-w-0">
                     <Link href={`/companies/${activeJob.company.slug}`}>
@@ -448,14 +500,14 @@ export function JobBoardClient({
                     <div className="min-w-0">
                       <Link
                         href={`/companies/${activeJob.company.slug}`}
-                        className="inline-flex items-center gap-1 text-sm font-semibold text-[#191919] hover:text-[#0a66c2] hover:underline"
+                        className="inline-flex items-center gap-1 text-sm font-semibold text-[#0f172a] hover:text-[#4f46e5] hover:underline"
                       >
                         {activeJob.company.name}
                         {activeJob.company.isVerified && (
-                          <BadgeCheck className="h-4 w-4 text-[#0a66c2]" />
+                          <BadgeCheck className="h-4 w-4 text-[#4f46e5]" />
                         )}
                       </Link>
-                      <h2 className="mt-0.5 text-xl sm:text-2xl font-bold leading-tight text-[#191919]">
+                      <h2 className="mt-0.5 text-xl sm:text-2xl font-bold leading-tight text-[#0f172a]">
                         {activeJob.title}
                       </h2>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm text-[#5e5e5e]">
@@ -468,7 +520,7 @@ export function JobBoardClient({
                         <span>•</span>
                         <span className="inline-flex items-center gap-1">
                           <MousePointerClick className="h-4 w-4" />
-                          {activeJob.clickCount} referral redirects
+                          {activeJob.clickCount} applicants
                         </span>
                       </div>
                     </div>
@@ -477,15 +529,15 @@ export function JobBoardClient({
 
                 {/* Metadata Badges */}
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#edf3f8] px-3 py-1 text-xs font-semibold text-[#0a66c2]">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eef2ff] px-3 py-1 text-xs font-semibold text-[#4f46e5]">
                     <Briefcase className="h-3.5 w-3.5" />
                     {activeJob.jobType}
                   </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f4f2ee] px-3 py-1 text-xs font-semibold text-[#333333]">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f8fafc] px-3 py-1 text-xs font-semibold text-[#333333]">
                     <Globe className="h-3.5 w-3.5" />
                     {activeJob.workplaceType}
                   </span>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f4f2ee] px-3 py-1 text-xs font-semibold text-[#333333]">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f8fafc] px-3 py-1 text-xs font-semibold text-[#333333]">
                     <Languages className="h-3.5 w-3.5" />
                     {activeJob.languages}
                   </span>
@@ -497,46 +549,24 @@ export function JobBoardClient({
                   )}
                 </div>
 
-                {/* Referral Attribution Banner */}
-                <div className="mt-4 rounded-xl border border-[#b7e4c7] bg-[#f1faf5] p-3.5">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                      <div className="text-xs font-bold uppercase tracking-wide text-[#057642]">
-                        Direct Referral Access Active
-                      </div>
-                      <p className="mt-0.5 text-xs text-[#1b4332]">
-                        {activeJob.referralReward ||
-                          "Clicking Apply routes you straight to the official partner application with Insiders247 referral tracking intact."}
-                      </p>
-                    </div>
-                    <span className="shrink-0 rounded-md bg-white px-2.5 py-1 text-[11px] font-mono font-medium text-[#057642] border border-[#b7e4c7]">
-                      {getHostLabel(activeJob.referralUrl)}
-                    </span>
-                  </div>
-                </div>
-
                 {/* Primary CTAs */}
-                <div className="mt-4 flex flex-wrap items-center gap-2.5 border-b border-[#eceae6] pb-5">
-                  <a
-                    href={`/go/${activeJob.slug}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 rounded-full bg-[#0a66c2] px-6 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#004182] transition-colors"
-                  >
-                    <span>Apply with Referral</span>
-                    <ExternalLink className="h-4 w-4" />
-                  </a>
+                <div className="mt-5 flex flex-wrap items-center gap-2.5 border-b border-[#e2e8f0] pb-5">
+                  <ApplyJobButton
+                    jobSlug={activeJob.slug}
+                    jobTitle={activeJob.title}
+                    companyName={activeJob.company.name}
+                  />
 
                   <Link
                     href={`/jobs/${activeJob.slug}`}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#0a66c2] px-4 py-2 text-sm font-semibold text-[#0a66c2] hover:bg-[#edf3f8] transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#4f46e5] px-4 py-2 text-sm font-semibold text-[#4f46e5] hover:bg-[#eef2ff] transition-colors"
                   >
                     Open Full Page
                   </Link>
 
                   <Link
                     href={`/companies/${activeJob.company.slug}`}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#d0cec8] px-4 py-2 text-sm font-semibold text-[#333333] hover:bg-[#f4f2ee] transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#cbd5e1] px-4 py-2 text-sm font-semibold text-[#333333] hover:bg-[#f8fafc] transition-colors"
                   >
                     <Building2 className="h-4 w-4" />
                     Company Page
@@ -545,7 +575,7 @@ export function JobBoardClient({
                   <button
                     type="button"
                     onClick={() => handleCopyJobLink(activeJob.slug)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#d0cec8] px-3.5 py-2 text-xs font-semibold text-[#5e5e5e] hover:bg-[#f4f2ee] transition-colors ml-auto"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#cbd5e1] px-3.5 py-2 text-xs font-semibold text-[#5e5e5e] hover:bg-[#f8fafc] transition-colors ml-auto"
                   >
                     {copiedSlug === activeJob.slug ? (
                       <>
@@ -563,16 +593,19 @@ export function JobBoardClient({
 
                 {/* Summary & Full Description */}
                 <div className="mt-5">
-                  <div className="rounded-lg bg-[#faf9f7] p-3.5 text-sm font-medium text-[#191919] border border-[#eceae6]">
-                    {activeJob.summary}
-                  </div>
+                  {!isSummaryRedundant(
+                    activeJob.summary,
+                    activeJob.description
+                  ) && (
+                    <div className="mb-4 rounded-lg bg-[#faf9f7] p-3.5 text-sm font-medium text-[#0f172a] border border-[#e2e8f0]">
+                      {formatSummaryPreview(activeJob.summary)}
+                    </div>
+                  )}
 
-                  <div className="mt-4">
-                    <RichDescription content={activeJob.description} />
-                  </div>
+                  <RichDescription content={activeJob.description} />
 
                   {parseSkills(activeJob.skillsJson).length > 0 && (
-                    <div className="mt-6 border-t border-[#eceae6] pt-4">
+                    <div className="mt-6 border-t border-[#e2e8f0] pt-4">
                       <h4 className="text-xs font-bold uppercase tracking-wide text-[#5e5e5e]">
                         Skills &amp; Qualifications
                       </h4>
@@ -580,7 +613,7 @@ export function JobBoardClient({
                         {parseSkills(activeJob.skillsJson).map((skill) => (
                           <span
                             key={skill}
-                            className="rounded-full border border-[#e0dfdc] bg-[#faf9f7] px-3 py-1 text-xs font-medium text-[#333333]"
+                            className="rounded-full border border-[#e2e8f0] bg-[#faf9f7] px-3 py-1 text-xs font-medium text-[#333333]"
                           >
                             {skill}
                           </span>
@@ -590,7 +623,7 @@ export function JobBoardClient({
                   )}
 
                   {/* LinkedIn-style Mini Company Card */}
-                  <div className="mt-6 rounded-xl border border-[#e0dfdc] bg-[#faf9f7] p-4">
+                  <div className="mt-6 rounded-xl border border-[#e2e8f0] bg-[#faf9f7] p-4">
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-start gap-3">
                         <CompanyLogo
@@ -599,7 +632,7 @@ export function JobBoardClient({
                           size="md"
                         />
                         <div>
-                          <div className="text-sm font-bold text-[#191919]">
+                          <div className="text-sm font-bold text-[#0f172a]">
                             About {activeJob.company.name}
                           </div>
                           <div className="text-xs text-[#5e5e5e]">
@@ -610,7 +643,7 @@ export function JobBoardClient({
                       </div>
                       <Link
                         href={`/companies/${activeJob.company.slug}`}
-                        className="shrink-0 rounded-full border border-[#0a66c2] px-3 py-1 text-xs font-semibold text-[#0a66c2] hover:bg-[#edf3f8]"
+                        className="shrink-0 rounded-full border border-[#4f46e5] px-3 py-1 text-xs font-semibold text-[#4f46e5] hover:bg-[#eef2ff]"
                       >
                         View Company
                       </Link>

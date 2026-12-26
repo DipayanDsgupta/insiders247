@@ -1,12 +1,23 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f4f2ee;
-  --foreground: #191919;
+  --background: #f8fafc;
+  --foreground: #0f172a;
   --surface: #ffffff;
-  --border: #e0dfdc;
-  --brand: #0a66c2;
-  --brand-hover: #004182;
+  --border: #e2e8f0;
+  --brand: #4f46e5;
+  --brand-hover: #4338ca;
+  --brand-tint: #eef2ff;
+}
+
+html.dark {
+  --background: #09090b;
+  --foreground: #f8fafc;
+  --surface: #121216;
+  --border: #27272a;
+  --brand: #6366f1;
+  --brand-hover: #4f46e5;
+  --brand-tint: #1e1b4b;
 }
 
 @theme inline {
@@ -18,13 +29,219 @@
     "Liberation Mono", "Courier New", monospace;
 }
 
+html {
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+  overflow-x: hidden;
+  transition: background-color 200ms ease, color 200ms ease;
 }
 
-/* Custom subtle scrollbars for LinkedIn-style split pane */
+/* Crisp UI Animations */
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes dropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-page-enter {
+  animation: pageEnter 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-dropdown-in {
+  animation: dropdownIn 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-in {
+  animation: modalIn 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.card-interactive {
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+.card-interactive:hover {
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body,
+  .card-interactive {
+    transition: none !important;
+  }
+  .animate-page-enter,
+  .animate-dropdown-in,
+  .animate-modal-in {
+    animation: none !important;
+  }
+  .card-interactive:hover {
+    transform: none !important;
+  }
+}
+
+/* Indigo & Deep Slate Dark Mode Semantic Overrides */
+html.dark body {
+  background-color: #09090b !important;
+  color: #f8fafc !important;
+}
+
+html.dark .bg-white {
+  background-color: #121216 !important;
+}
+
+html.dark .bg-\[\#f8fafc\],
+html.dark .bg-\[\#f4f2ee\] {
+  background-color: #09090b !important;
+}
+
+html.dark .bg-\[\#f1f5f9\],
+html.dark .bg-\[\#faf9f7\],
+html.dark .bg-slate-100 {
+  background-color: #18181d !important;
+}
+
+html.dark .bg-\[\#eef2ff\],
+html.dark .bg-\[\#edf3f8\] {
+  background-color: rgba(79, 70, 229, 0.16) !important;
+}
+
+html.dark .bg-\[\#f8fbff\] {
+  background-color: #141726 !important;
+}
+
+html.dark .bg-\[\#f1faf5\],
+html.dark .bg-\[\#e8f5ee\],
+html.dark .bg-\[\#f8fdf9\] {
+  background-color: #0f2419 !important;
+}
+
+html.dark .from-\[\#eef2ff\],
+html.dark .from-\[\#f0f7ff\] {
+  --tw-gradient-from: #15162a !important;
+}
+
+html.dark .to-white {
+  --tw-gradient-to: #121216 !important;
+}
+
+html.dark .border-\[\#e2e8f0\],
+html.dark .border-\[\#cbd5e1\],
+html.dark .border-\[\#e0dfdc\],
+html.dark .border-\[\#eceae6\],
+html.dark .border-\[\#d0cec8\],
+html.dark .border-\[\#bfdbfe\],
+html.dark .border-\[\#b6c7d9\],
+html.dark .border-\[\#c7d2fe\] {
+  border-color: #27272a !important;
+}
+
+html.dark .border-\[\#b7e4c7\],
+html.dark .border-\[\#d8f3dc\] {
+  border-color: #1f4d34 !important;
+}
+
+html.dark .text-\[\#0f172a\],
+html.dark .text-\[\#191919\],
+html.dark .text-\[\#333333\],
+html.dark .text-\[\#1e293b\] {
+  color: #f8fafc !important;
+}
+
+html.dark .text-\[\#475569\],
+html.dark .text-\[\#5e5e5e\],
+html.dark .text-\[\#666666\],
+html.dark .text-\[\#4b5563\],
+html.dark .text-\[\#64748b\] {
+  color: #a1a1aa !important;
+}
+
+html.dark .text-\[\#4f46e5\],
+html.dark .text-\[\#0a66c2\] {
+  color: #818cf8 !important;
+}
+
+html.dark .border-\[\#4f46e5\],
+html.dark .border-\[\#0a66c2\] {
+  border-color: #6366f1 !important;
+}
+
+html.dark .text-\[\#057642\],
+html.dark .text-\[\#1b4332\] {
+  color: #4ade80 !important;
+}
+
+html.dark .bg-\[\#4f46e5\],
+html.dark .bg-\[\#0a66c2\] {
+  background-color: #4f46e5 !important;
+  color: #ffffff !important;
+}
+
+html.dark .hover\:bg-\[\#4338ca\]:hover,
+html.dark .hover\:bg-\[\#004182\]:hover {
+  background-color: #6366f1 !important;
+}
+
+html.dark .ring-white {
+  --tw-ring-color: #121216 !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #18181d !important;
+  color: #f8fafc !important;
+  border-color: #3f3f46 !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #71717a !important;
+}
+
+html.dark .hover\:bg-\[\#f8fafc\]:hover,
+html.dark .hover\:bg-\[\#f4f2ee\]:hover,
+html.dark .hover\:bg-\[\#eef2ff\]:hover,
+html.dark .hover\:bg-\[\#edf3f8\]:hover {
+  background-color: #1f1f27 !important;
+}
+
+/* Custom subtle scrollbars for split pane */
 .thin-scrollbar::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -37,6 +254,10 @@ body {
 .thin-scrollbar::-webkit-scrollbar-thumb {
   background: #cbd5e1;
   border-radius: 9999px;
+}
+
+html.dark .thin-scrollbar::-webkit-scrollbar-thumb {
+  background: #3f3f46;
 }
 
 .thin-scrollbar::-webkit-scrollbar-thumb:hover {

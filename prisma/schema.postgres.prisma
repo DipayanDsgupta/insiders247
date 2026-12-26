@@ -34,31 +34,32 @@ model Company {
 }
 
 model Job {
-  id             String          @id @default(cuid())
-  slug           String          @unique
-  externalId     String?         @unique
-  sourcePlatform String          @default("Manual")
+  id             String           @id @default(cuid())
+  slug           String           @unique
+  externalId     String?          @unique
+  sourcePlatform String           @default("Manual")
   title          String
   companyId      String
-  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
   referralUrl    String
   sourceUrl      String?
   summary        String
   description    String
-  category       String          @default("Freelance & Contract")
-  jobType        String          @default("Freelance")
-  workplaceType  String          @default("Remote")
-  location       String          @default("Worldwide")
-  languages      String          @default("English")
+  category       String           @default("Freelance & Contract")
+  jobType        String           @default("Freelance")
+  workplaceType  String           @default("Remote")
+  location       String           @default("Worldwide")
+  languages      String           @default("English")
   compensation   String?
   referralReward String?
-  skillsJson     String          @default("[]")
-  isFeatured     Boolean         @default(false)
-  isActive       Boolean         @default(true)
-  clickCount     Int             @default(0)
+  skillsJson     String           @default("[]")
+  isFeatured     Boolean          @default(false)
+  isActive       Boolean          @default(true)
+  clickCount     Int              @default(0)
   clicks         ReferralClick[]
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  applications   JobApplication[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   @@index([companyId])
   @@index([isActive, isFeatured, createdAt])
@@ -83,4 +84,75 @@ model SyncConfig {
   maxJobsPerCompany Int      @default(5)
   remoteOnly        Boolean  @default(false)
   updatedAt         DateTime @updatedAt
+}
+
+model User {
+  id                 String           @id @default(cuid())
+  name               String
+  email              String           @unique
+  pinHash            String
+  resetCodeHash      String?
+  resetCodeExpiresAt DateTime?
+  locationLabel      String?
+  city               String?
+  region             String?
+  country            String?
+  latitude           Float?
+  longitude          Float?
+  applications       JobApplication[]
+  visits             SiteVisit[]
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@index([email])
+  @@index([country])
+}
+
+model JobApplication {
+  id             String   @id @default(cuid())
+  jobId          String
+  job            Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  applicantName  String
+  applicantEmail String
+  isGuest        Boolean  @default(false)
+  locationLabel  String?
+  city           String?
+  country        String?
+  latitude       Float?
+  longitude      Float?
+  createdAt      DateTime @default(now())
+
+  @@index([jobId, createdAt])
+  @@index([userId, createdAt])
+  @@index([applicantEmail])
+}
+
+model SiteVisit {
+  id           String   @id @default(cuid())
+  dateKey      String
+  path         String
+  visitorToken String
+  userId       String?
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  city         String?
+  country      String?
+  latitude     Float?
+  longitude    Float?
+  createdAt    DateTime @default(now())
+
+  @@index([dateKey])
+  @@index([visitorToken, dateKey])
+  @@index([country])
+}
+
+model AdminCredential {
+  id                 String    @id @default("primary")
+  username           String    @default("admin")
+  passwordHash       String?
+  tokenVersion       Int       @default(0)
+  resetCodeHash      String?
+  resetCodeExpiresAt DateTime?
+  updatedAt          DateTime  @updatedAt
 }

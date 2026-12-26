@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdminApi } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
 export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
   try {
     const { id } = await context.params;
     const body = (await request.json()) as {
       name?: string;
       logoUrl?: string | null;
+      bannerUrl?: string | null;
       website?: string | null;
       industry?: string;
       headquarters?: string;
@@ -25,6 +29,9 @@ export async function PATCH(
         ...(body.name !== undefined ? { name: body.name.trim() } : {}),
         ...(body.logoUrl !== undefined
           ? { logoUrl: body.logoUrl?.trim() || null }
+          : {}),
+        ...(body.bannerUrl !== undefined
+          ? { bannerUrl: body.bannerUrl?.trim() || null }
           : {}),
         ...(body.website !== undefined
           ? { website: body.website?.trim() || null }
@@ -64,6 +71,8 @@ export async function DELETE(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
   try {
     const { id } = await context.params;
     await prisma.company.delete({ where: { id } });

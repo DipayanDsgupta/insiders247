@@ -29,7 +29,7 @@ export function CompanyLogo({
   if (logoUrl && !imgFailed) {
     return (
       <div
-        className={`${sizeClass} relative shrink-0 overflow-hidden border border-[#e0dfdc] bg-white flex items-center justify-center ${className}`}
+        className={`${sizeClass} relative shrink-0 overflow-hidden border border-[#e2e8f0] bg-white flex items-center justify-center ${className}`}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img

@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdminApi } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { slugify } from "@/lib/utils";
 
 export async function GET() {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
   const companies = await prisma.company.findMany({
     include: {
       _count: {
@@ -15,10 +18,13 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
   try {
     const body = (await request.json()) as {
       name?: string;
       logoUrl?: string;
+      bannerUrl?: string | null;
       website?: string;
       industry?: string;
       headquarters?: string;
@@ -47,6 +53,7 @@ export async function POST(request: NextRequest) {
         name,
         slug,
         logoUrl: body.logoUrl?.trim() || null,
+        bannerUrl: body.bannerUrl?.trim() || null,
         website: body.website?.trim() || null,
         industry: body.industry?.trim() || "Technology & Services",
         headquarters: body.headquarters?.trim() || "Remote / Global",

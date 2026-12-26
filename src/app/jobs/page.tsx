@@ -8,9 +8,9 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Jobs & Referral Opportunities",
+  title: "Jobs & Remote Opportunities",
   description:
-    "Browse curated freelance, remote, and professional opportunities with verified referral access.",
+    "Browse curated freelance, remote, and professional career opportunities.",
 };
 
 export default async function JobsPage({

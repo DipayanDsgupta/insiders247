@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { AdminPortalClient } from "@/components/AdminPortalClient";
+import { buildAnalyticsPayload } from "@/lib/analytics";
+import { isAdminAuthenticated } from "@/lib/auth";
 import {
   getAllJobsWithCompanies,
   getCompaniesWithActiveCounts,
@@ -11,14 +14,20 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Admin Portal",
   description:
-    "Paste referral links to auto-fetch job details, sync up to 10 companies, manage jobs, and track referrals on Insiders247.",
+    "Paste referral links to auto-fetch job details, sync up to 10 companies, manage jobs, and view analytics on Insiders247.",
 };
 
 export default async function AdminPage() {
-  const [jobs, companies, syncConfig] = await Promise.all([
+  const authed = await isAdminAuthenticated();
+  if (!authed) {
+    redirect("/admin/login");
+  }
+
+  const [jobs, companies, syncConfig, analytics] = await Promise.all([
     getAllJobsWithCompanies(),
     getCompaniesWithActiveCounts(),
     getSyncConfigSummary(),
+    buildAnalyticsPayload(),
   ]);
 
   return (
@@ -26,6 +35,7 @@ export default async function AdminPage() {
       initialJobs={jobs}
       initialCompanies={companies}
       initialSyncConfig={syncConfig}
+      initialAnalytics={analytics}
     />
   );
 }

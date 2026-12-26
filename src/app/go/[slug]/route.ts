@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isValidHttpUrl } from "@/lib/utils";
 
@@ -23,6 +24,7 @@ export async function GET(
     return NextResponse.redirect(new URL("/jobs", request.url), { status: 302 });
   }
 
+  const currentUser = await getCurrentUser();
   const referrer = request.headers.get("referer")?.slice(0, 500) ?? null;
   const userAgent = request.headers.get("user-agent")?.slice(0, 300) ?? null;
 
@@ -38,6 +40,24 @@ export async function GET(
         userAgent,
       },
     }),
+    ...(currentUser
+      ? [
+          prisma.jobApplication.create({
+            data: {
+              jobId: job.id,
+              userId: currentUser.id,
+              applicantName: currentUser.name,
+              applicantEmail: currentUser.email,
+              isGuest: false,
+              locationLabel: currentUser.locationLabel,
+              city: currentUser.city,
+              country: currentUser.country,
+              latitude: currentUser.latitude,
+              longitude: currentUser.longitude,
+            },
+          }),
+        ]
+      : []),
   ]);
 
   const response = NextResponse.redirect(job.referralUrl, { status: 302 });

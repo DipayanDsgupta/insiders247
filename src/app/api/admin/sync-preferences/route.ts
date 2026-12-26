@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdminApi } from "@/lib/auth";
 import { MAX_SYNC_COMPANIES } from "@/lib/job-sync";
 import { prisma } from "@/lib/prisma";
 import { getCompaniesWithActiveCounts, getSyncConfigSummary } from "@/lib/queries";
 
 export async function GET() {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
   const [companies, syncConfig] = await Promise.all([
     getCompaniesWithActiveCounts(),
     getSyncConfigSummary(),
@@ -16,6 +19,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
   try {
     const body = (await request.json()) as {
       selectedCompanyIds?: string[];

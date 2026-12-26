@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdminApi } from "@/lib/auth";
 import { syncJobsForWatchlist } from "@/lib/job-sync";
 import {
   getAllJobsWithCompanies,
@@ -6,6 +7,8 @@ import {
 } from "@/lib/queries";
 
 export async function POST(request: NextRequest) {
+  const denied = await requireAdminApi();
+  if (denied) return denied;
   try {
     let companyId: string | undefined;
     try {

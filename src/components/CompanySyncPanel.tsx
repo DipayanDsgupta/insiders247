@@ -270,18 +270,18 @@ export function CompanySyncPanel({
   return (
     <div className="space-y-5">
       {/* Header & Controls */}
-      <section className="rounded-xl border border-[#bfdbfe] bg-gradient-to-br from-[#f0f7ff] to-white p-5 shadow-2xs">
+      <section className="rounded-xl border border-[#c7d2fe] bg-gradient-to-br from-[#eef2ff] to-white p-5 shadow-2xs">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold text-[#191919]">
+              <h2 className="text-lg font-bold text-[#0f172a]">
                 Company-Wise Job Auto-Fetcher
               </h2>
               <span
                 className={`rounded-full px-3 py-0.5 text-xs font-bold ${
                   selectedIds.length === MAX_COMPANIES
                     ? "bg-amber-100 text-amber-800"
-                    : "bg-[#edf3f8] text-[#0a66c2]"
+                    : "bg-[#eef2ff] text-[#4f46e5]"
                 }`}
               >
                 Selected: {selectedIds.length} / {MAX_COMPANIES} Max
@@ -300,7 +300,7 @@ export function CompanySyncPanel({
             <button
               type="button"
               onClick={() => setShowApiSettings((v) => !v)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#d0cec8] bg-white px-4 text-xs font-semibold text-[#191919] hover:bg-[#f4f2ee]"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#cbd5e1] bg-white px-4 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc]"
             >
               <Settings2 className="h-4 w-4" />
               <span>API &amp; Limits</span>
@@ -310,7 +310,7 @@ export function CompanySyncPanel({
               type="button"
               disabled={savingPrefs || syncingAll}
               onClick={() => handleSavePreferences(false)}
-              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#0a66c2] bg-white px-4 text-xs font-semibold text-[#0a66c2] hover:bg-[#edf3f8] disabled:opacity-60"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-[#4f46e5] bg-white px-4 text-xs font-semibold text-[#4f46e5] hover:bg-[#eef2ff] disabled:opacity-60"
             >
               {savingPrefs ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -324,7 +324,7 @@ export function CompanySyncPanel({
               type="button"
               disabled={syncingAll || selectedIds.length === 0}
               onClick={() => handleFetchJobs()}
-              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#0a66c2] px-5 text-xs font-semibold text-white hover:bg-[#004182] disabled:opacity-60"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#4f46e5] px-5 text-xs font-semibold text-white hover:bg-[#4338ca] disabled:opacity-60"
             >
               {syncingAll ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -340,8 +340,8 @@ export function CompanySyncPanel({
 
         {/* Optional LinkedIn / Google Jobs API Keys & Limits */}
         {showApiSettings && (
-          <div className="mt-4 rounded-xl border border-[#d0cec8] bg-white p-4 space-y-3">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#0a66c2]">
+          <div className="mt-4 rounded-xl border border-[#cbd5e1] bg-white p-4 space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-[#4f46e5]">
               <KeyRound className="h-4 w-4" />
               Optional LinkedIn Search API Keys &amp; Fetch Rules
             </div>
@@ -370,7 +370,7 @@ export function CompanySyncPanel({
                       ? "Saved (enter new key to replace)"
                       : "Optional RapidAPI key"
                   }
-                  className="h-9 w-full rounded-lg border border-[#d0cec8] px-3 text-xs"
+                  className="h-9 w-full rounded-lg border border-[#cbd5e1] px-3 text-xs"
                 />
               </div>
               <div>
@@ -391,7 +391,7 @@ export function CompanySyncPanel({
                       ? "Saved (enter new key to replace)"
                       : "Optional SerpAPI key"
                   }
-                  className="h-9 w-full rounded-lg border border-[#d0cec8] px-3 text-xs"
+                  className="h-9 w-full rounded-lg border border-[#cbd5e1] px-3 text-xs"
                 />
               </div>
               <div>
@@ -408,16 +408,16 @@ export function CompanySyncPanel({
                       Math.min(25, Math.max(1, Number(e.target.value) || 5))
                     )
                   }
-                  className="h-9 w-full rounded-lg border border-[#d0cec8] px-3 text-xs"
+                  className="h-9 w-full rounded-lg border border-[#cbd5e1] px-3 text-xs"
                 />
               </div>
               <div className="flex items-end pb-1.5">
-                <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-[#191919]">
+                <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-[#0f172a]">
                   <input
                     type="checkbox"
                     checked={remoteOnly}
                     onChange={(e) => setRemoteOnly(e.target.checked)}
-                    className="h-4 w-4 accent-[#0a66c2]"
+                    className="h-4 w-4 accent-[#4f46e5]"
                   />
                   <span>Remote jobs only</span>
                 </label>
@@ -457,19 +457,19 @@ export function CompanySyncPanel({
 
       {/* Per-Company Sync Report */}
       {reports && reports.length > 0 && (
-        <section className="rounded-xl border border-[#e0dfdc] bg-white p-4 shadow-2xs">
-          <h3 className="text-sm font-bold text-[#191919] mb-2.5">
+        <section className="rounded-xl border border-[#e2e8f0] bg-white p-4 shadow-2xs">
+          <h3 className="text-sm font-bold text-[#0f172a] mb-2.5">
             Latest Sync Breakdown
           </h3>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {reports.map((rep) => (
               <div
                 key={rep.companyId}
-                className="rounded-lg border border-[#eceae6] bg-[#faf9f7] p-3 text-xs"
+                className="rounded-lg border border-[#e2e8f0] bg-[#faf9f7] p-3 text-xs"
               >
-                <div className="flex items-center justify-between font-bold text-[#191919]">
+                <div className="flex items-center justify-between font-bold text-[#0f172a]">
                   <span>{rep.companyName}</span>
-                  <span className="text-[11px] font-normal text-[#0a66c2]">
+                  <span className="text-[11px] font-normal text-[#4f46e5]">
                     {rep.sourcesUsed.join(", ") || "No source"}
                   </span>
                 </div>
@@ -500,10 +500,10 @@ export function CompanySyncPanel({
       )}
 
       {/* Company Selection List */}
-      <section className="rounded-xl border border-[#e0dfdc] bg-white p-5 shadow-2xs">
+      <section className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-2xs">
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="text-base font-bold text-[#191919]">
+            <h3 className="text-base font-bold text-[#0f172a]">
               All Portal Companies ({companies.length}) — Select up to{" "}
               {MAX_COMPANIES}
             </h3>
@@ -519,7 +519,7 @@ export function CompanySyncPanel({
               value={companyFilter}
               onChange={(e) => setCompanyFilter(e.target.value)}
               placeholder="Search companies..."
-              className="h-9 w-full rounded-lg border border-[#d0cec8] pl-9 pr-3 text-sm"
+              className="h-9 w-full rounded-lg border border-[#cbd5e1] pl-9 pr-3 text-sm"
             />
           </div>
         </div>
@@ -539,8 +539,8 @@ export function CompanySyncPanel({
                 key={company.id}
                 className={`flex flex-col gap-3 rounded-xl border p-3.5 lg:flex-row lg:items-center lg:justify-between transition-colors ${
                   isSelected
-                    ? "border-[#0a66c2] bg-[#f8fbff]"
-                    : "border-[#eceae6] bg-white"
+                    ? "border-[#4f46e5] bg-[#f8fbff]"
+                    : "border-[#e2e8f0] bg-white"
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -550,7 +550,7 @@ export function CompanySyncPanel({
                     disabled={!isSelected && selectedIds.length >= MAX_COMPANIES}
                     onChange={() => toggleCompanySelection(company.id)}
                     aria-label={`Select ${company.name}`}
-                    className="h-4 w-4 shrink-0 accent-[#0a66c2] cursor-pointer disabled:cursor-not-allowed"
+                    className="h-4 w-4 shrink-0 accent-[#4f46e5] cursor-pointer disabled:cursor-not-allowed"
                   />
                   <CompanyLogo
                     name={company.name}
@@ -559,11 +559,11 @@ export function CompanySyncPanel({
                   />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-[#191919] truncate">
+                      <span className="font-bold text-sm text-[#0f172a] truncate">
                         {company.name}
                       </span>
                       {isSelected && (
-                        <span className="rounded-full bg-[#edf3f8] px-2 py-0.5 text-[10px] font-bold text-[#0a66c2]">
+                        <span className="rounded-full bg-[#eef2ff] px-2 py-0.5 text-[10px] font-bold text-[#4f46e5]">
                           Selected
                         </span>
                       )}
@@ -584,7 +584,7 @@ export function CompanySyncPanel({
                       updateRowEdit(company.id, "atsProvider", e.target.value)
                     }
                     aria-label={`${company.name} ATS provider`}
-                    className="h-8 rounded-lg border border-[#d0cec8] bg-white px-2 text-xs"
+                    className="h-8 rounded-lg border border-[#cbd5e1] bg-white px-2 text-xs"
                   >
                     <option value="">Search API Only</option>
                     <option value="greenhouse">Greenhouse ATS</option>
@@ -599,7 +599,7 @@ export function CompanySyncPanel({
                       updateRowEdit(company.id, "atsSlug", e.target.value)
                     }
                     placeholder="Board slug (e.g. stripe)"
-                    className="h-8 rounded-lg border border-[#d0cec8] bg-white px-2.5 text-xs"
+                    className="h-8 rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-xs"
                   />
 
                   <input
@@ -609,14 +609,14 @@ export function CompanySyncPanel({
                       updateRowEdit(company.id, "syncKeyword", e.target.value)
                     }
                     placeholder="Keyword (e.g. Remote)"
-                    className="h-8 rounded-lg border border-[#d0cec8] bg-white px-2.5 text-xs"
+                    className="h-8 rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-xs"
                   />
 
                   <button
                     type="button"
                     disabled={isFetchingRow || syncingAll}
                     onClick={() => handleFetchJobs(company.id)}
-                    className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#0a66c2] bg-white px-3 text-xs font-semibold text-[#0a66c2] hover:bg-[#edf3f8] disabled:opacity-50"
+                    className="inline-flex h-8 items-center justify-center gap-1 rounded-lg border border-[#4f46e5] bg-white px-3 text-xs font-semibold text-[#4f46e5] hover:bg-[#eef2ff] disabled:opacity-50"
                   >
                     {isFetchingRow ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
