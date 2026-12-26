@@ -91,6 +91,7 @@ model User {
   name               String
   email              String           @unique
   pinHash            String
+  tokenVersion       Int              @default(0)
   resetCodeHash      String?
   resetCodeExpiresAt DateTime?
   locationLabel      String?
