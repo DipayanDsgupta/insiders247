@@ -205,23 +205,49 @@ export async function getCurrentUser(): Promise<SessionUserSummary | null> {
   };
 }
 
-export async function isAdminAuthenticated(): Promise<boolean> {
+export interface AdminSessionSummary {
+  id: string;
+  username: string;
+  email: string | null;
+  isPrimary: boolean;
+  isApproved: boolean;
+}
+
+export async function getCurrentAdmin(): Promise<AdminSessionSummary | null> {
   const store = await cookies();
   const token = store.get(ADMIN_COOKIE_NAME)?.value;
   const payload = verifySessionToken(token, "admin");
-  if (!payload) return false;
+  if (!payload) return null;
 
   try {
-    const cred = await prisma.adminCredential.findUnique({
-      where: { id: "primary" },
-      select: { tokenVersion: true },
+    const admin = await prisma.adminCredential.findUnique({
+      where: { id: payload.sub },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        isPrimary: true,
+        isApproved: true,
+        tokenVersion: true,
+      },
     });
-    const currentVersion = cred?.tokenVersion ?? 0;
+    if (!admin || !admin.isApproved) return null;
     const tokenVer = typeof payload.ver === "number" ? payload.ver : 0;
-    return tokenVer === currentVersion;
+    if (admin.tokenVersion !== tokenVer) return null;
+    return {
+      id: admin.id,
+      username: admin.username,
+      email: admin.email,
+      isPrimary: admin.isPrimary,
+      isApproved: admin.isApproved,
+    };
   } catch {
-    return (typeof payload.ver === "number" ? payload.ver : 0) === 0;
+    return null;
   }
+}
+
+export async function isAdminAuthenticated(): Promise<boolean> {
+  return (await getCurrentAdmin()) !== null;
 }
 
 export async function requireAdminApi(): Promise<NextResponse | null> {
@@ -233,4 +259,30 @@ export async function requireAdminApi(): Promise<NextResponse | null> {
     );
   }
   return null;
+}
+
+export async function requirePrimaryAdminApi(): Promise<{
+  admin: AdminSessionSummary | null;
+  errorResponse: NextResponse | null;
+}> {
+  const admin = await getCurrentAdmin();
+  if (!admin) {
+    return {
+      admin: null,
+      errorResponse: NextResponse.json(
+        { error: "Admin authentication required." },
+        { status: 401 }
+      ),
+    };
+  }
+  if (!admin.isPrimary) {
+    return {
+      admin: null,
+      errorResponse: NextResponse.json(
+        { error: "Only the Primary Admin can perform this action." },
+        { status: 403 }
+      ),
+    };
+  }
+  return { admin, errorResponse: null };
 }

@@ -78,12 +78,22 @@ model ReferralClick {
 }
 
 model SyncConfig {
-  id                String   @id @default("default")
-  jsearchApiKey     String?
-  serpApiKey        String?
-  maxJobsPerCompany Int      @default(5)
-  remoteOnly        Boolean  @default(false)
-  updatedAt         DateTime @updatedAt
+  id                     String   @id @default("default")
+  jsearchApiKey          String?
+  serpApiKey             String?
+  maxJobsPerCompany      Int      @default(5)
+  remoteOnly             Boolean  @default(false)
+  allowAdminRegistration Boolean  @default(false)
+  emailProvider          String?
+  emailFrom              String?
+  resendApiKey           String?
+  brevoApiKey            String?
+  smtpHost               String?
+  smtpPort               Int?
+  smtpSecure             Boolean?
+  smtpUser               String?
+  smtpPass               String?
+  updatedAt              DateTime @updatedAt
 }
 
 model User {
@@ -149,11 +159,15 @@ model SiteVisit {
 }
 
 model AdminCredential {
-  id                 String    @id @default("primary")
-  username           String    @default("admin")
+  id                 String    @id @default(cuid())
+  username           String    @unique
+  email              String?   @unique
   passwordHash       String?
+  isPrimary          Boolean   @default(false)
+  isApproved         Boolean   @default(false)
   tokenVersion       Int       @default(0)
   resetCodeHash      String?
   resetCodeExpiresAt DateTime?
+  createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 }

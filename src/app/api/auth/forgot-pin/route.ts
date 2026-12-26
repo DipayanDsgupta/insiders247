@@ -76,12 +76,22 @@ export async function POST(request: NextRequest) {
       html: `<p>Hi ${escapeHtml(user.name)},</p><p>Your 6-digit PIN reset code is: <strong style="font-size:20px;letter-spacing:3px">${resetCode}</strong></p><p>This code expires in 15 minutes. If you did not request this, ignore this email.</p>`,
     });
 
-    if (delivery.delivered) {
+    if (delivery.delivered && !delivery.isSandbox) {
       return NextResponse.json({
         ok: true,
         emailSent: true,
         provider: delivery.provider,
-        message: "A 6-digit PIN reset code has been sent to your email.",
+        message: "A 6-digit PIN reset code has been sent to your email inbox.",
+      });
+    }
+
+    if (delivery.delivered && delivery.isSandbox) {
+      return NextResponse.json({
+        ok: true,
+        emailSent: false,
+        provider: delivery.provider,
+        message:
+          "Email delivery is currently set to a staging sandbox (not a real inbox). Ask the Admin to configure Resend, Brevo, or Gmail SMTP in Admin → Admins & Email.",
       });
     }
 
@@ -91,14 +101,22 @@ export async function POST(request: NextRequest) {
       (request.nextUrl.hostname === "localhost" ||
         request.nextUrl.hostname === "127.0.0.1");
 
-    return NextResponse.json({
-      ok: true,
-      emailSent: false,
-      ...(allowDevPreview ? { devPreviewCode: resetCode } : {}),
-      message: allowDevPreview
-        ? "No email provider configured in local dev—use the preview reset code shown below."
-        : "Reset code generated. Configure RESEND_API_KEY, SMTP_HOST, or MAILPIT_API_URL in Railway to deliver codes.",
-    });
+    return NextResponse.json(
+      allowDevPreview
+        ? {
+            ok: true,
+            emailSent: false,
+            devPreviewCode: resetCode,
+            message:
+              "No email provider configured in local dev—use the preview reset code shown below.",
+          }
+        : {
+            error:
+              delivery.errorDetail ||
+              "Password/PIN reset email could not be sent because no outbound email service is configured yet.",
+          },
+      { status: allowDevPreview ? 200 : 503 }
+    );
   } catch {
     return NextResponse.json(
       { error: "Failed to start PIN reset." },

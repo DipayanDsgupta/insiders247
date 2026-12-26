@@ -34,12 +34,22 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = (await request.json()) as {
+      identifier?: string;
       code?: string;
       newPassword?: string;
     };
+    const identifier = (
+      sanitizeTextInput(body.identifier, 160) ?? ""
+    ).toLowerCase();
     const code = sanitizeTextInput(body.code, 16) ?? "";
     const newPassword = sanitizeTextInput(body.newPassword, 128) ?? "";
 
+    if (!identifier) {
+      return NextResponse.json(
+        { error: "Admin username or email is required." },
+        { status: 400 }
+      );
+    }
     if (!code || !/^\d{6}$/.test(code)) {
       return NextResponse.json(
         { error: "Enter the 6-digit recovery code." },
@@ -53,7 +63,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const lockout = checkAccountLockout("admin-reset", "primary");
+    const lockout = checkAccountLockout("admin-reset", identifier);
     if (lockout.locked) {
       return NextResponse.json(
         {
@@ -67,17 +77,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const cred = await prisma.adminCredential.findUnique({
-      where: { id: "primary" },
+    const admin = await prisma.adminCredential.findFirst({
+      where: {
+        OR: [{ username: identifier }, { email: identifier }],
+      },
     });
 
     if (
-      !cred ||
-      !cred.resetCodeHash ||
-      !cred.resetCodeExpiresAt ||
-      cred.resetCodeExpiresAt.getTime() < Date.now()
+      !admin ||
+      !admin.resetCodeHash ||
+      !admin.resetCodeExpiresAt ||
+      admin.resetCodeExpiresAt.getTime() < Date.now()
     ) {
-      recordFailedAttempt("admin-reset", "primary", 5, 15 * 60 * 1000);
+      recordFailedAttempt("admin-reset", identifier, 5, 15 * 60 * 1000);
       return NextResponse.json(
         { error: "Invalid or expired recovery code." },
         { status: 400 }
@@ -85,20 +97,20 @@ export async function POST(request: NextRequest) {
     }
 
     const providedHash = Buffer.from(hashResetCode(code), "hex");
-    const storedHash = Buffer.from(cred.resetCodeHash, "hex");
+    const storedHash = Buffer.from(admin.resetCodeHash, "hex");
     if (
       providedHash.length !== storedHash.length ||
       !crypto.timingSafeEqual(providedHash, storedHash)
     ) {
       const fail = recordFailedAttempt(
         "admin-reset",
-        "primary",
+        identifier,
         5,
         15 * 60 * 1000
       );
       if (fail.lockedNow) {
         await prisma.adminCredential.update({
-          where: { id: "primary" },
+          where: { id: admin.id },
           data: { resetCodeHash: null, resetCodeExpiresAt: null },
         });
         return NextResponse.json(
@@ -115,10 +127,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    clearFailedAttempts("admin-reset", "primary");
+    clearFailedAttempts("admin-reset", identifier);
 
     const updated = await prisma.adminCredential.update({
-      where: { id: "primary" },
+      where: { id: admin.id },
       data: {
         passwordHash: hashPin(newPassword),
         tokenVersion: { increment: 1 },
@@ -127,14 +139,24 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    if (!updated.isApproved) {
+      return NextResponse.json({
+        ok: true,
+        pendingApproval: true,
+        message:
+          "Password updated. Account still awaits Primary Admin approval before signing in.",
+      });
+    }
+
     const token = signSessionToken({
-      sub: updated.username,
+      sub: updated.id,
       role: "admin",
       ver: updated.tokenVersion,
     });
     const response = NextResponse.json({
       ok: true,
       username: updated.username,
+      isPrimary: updated.isPrimary,
     });
     setSessionCookie(response, ADMIN_COOKIE_NAME, token, request);
     return response;

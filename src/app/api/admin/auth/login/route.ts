@@ -13,7 +13,6 @@ import {
   getClientIp,
   rateLimitExceededResponse,
   recordFailedAttempt,
-  safeEqualStrings,
   sanitizeTextInput,
   verifySameOrigin,
 } from "@/lib/security";
@@ -32,6 +31,18 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    const adminCount = await prisma.adminCredential.count();
+    if (adminCount === 0) {
+      return NextResponse.json(
+        {
+          error:
+            "No Primary Admin exists yet. Create the Primary Admin account first.",
+          code: "NO_PRIMARY_ADMIN",
+        },
+        { status: 503 }
+      );
+    }
+
     const body = (await request.json()) as {
       username?: string;
       password?: string;
@@ -39,19 +50,19 @@ export async function POST(request: NextRequest) {
       pin?: string;
     };
 
-    const username = (
-      sanitizeTextInput(body.username ?? body.email, 120) ?? ""
+    const identifier = (
+      sanitizeTextInput(body.username ?? body.email, 160) ?? ""
     ).toLowerCase();
     const password = sanitizeTextInput(body.password ?? body.pin, 128) ?? "";
 
-    if (!username || !password) {
+    if (!identifier || !password) {
       return NextResponse.json(
-        { error: "Admin username and password are required." },
+        { error: "Admin username/email and password are required." },
         { status: 400 }
       );
     }
 
-    const lockoutKey = `${ip}:${username}`;
+    const lockoutKey = `${ip}:${identifier}`;
     const lockout = checkAccountLockout("admin-login", lockoutKey);
     if (lockout.locked) {
       return NextResponse.json(
@@ -66,43 +77,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const cred = await prisma.adminCredential.findUnique({
-      where: { id: "primary" },
+    // Strictly DB-backed authentication using salted scrypt passwordHash (never env variables)
+    const admin = await prisma.adminCredential.findFirst({
+      where: {
+        OR: [{ username: identifier }, { email: identifier }],
+      },
     });
-    const expectedUsername = (
-      cred?.username ||
-      process.env.ADMIN_USERNAME ||
-      process.env.ADMIN_EMAIL ||
-      "admin"
-    )
-      .trim()
-      .toLowerCase();
-    const configuredSecret = (
-      process.env.ADMIN_PASSWORD ||
-      process.env.ADMIN_PIN ||
-      ""
-    ).trim();
 
-    if (
-      process.env.NODE_ENV === "production" &&
-      !configuredSecret &&
-      !cred?.passwordHash
-    ) {
-      return NextResponse.json(
-        { error: "Admin credentials are not configured on this server." },
-        { status: 503 }
-      );
-    }
+    const passwordMatches = Boolean(
+      admin?.passwordHash && verifyPin(password, admin.passwordHash)
+    );
 
-    const expectedPassword = configuredSecret || "admin@2470";
-    const passwordMatches = cred?.passwordHash
-      ? verifyPin(password, cred.passwordHash)
-      : safeEqualStrings(password, expectedPassword);
-
-    if (
-      !safeEqualStrings(username, expectedUsername) ||
-      !passwordMatches
-    ) {
+    if (!admin || !passwordMatches) {
       const fail = recordFailedAttempt(
         "admin-login",
         lockoutKey,
@@ -121,20 +107,31 @@ export async function POST(request: NextRequest) {
         );
       }
       return NextResponse.json(
-        { error: "Invalid admin username or password." },
+        { error: "Invalid admin credentials." },
         { status: 401 }
+      );
+    }
+
+    if (!admin.isApproved) {
+      return NextResponse.json(
+        {
+          error:
+            "Your admin account is awaiting approval from the Primary Admin.",
+        },
+        { status: 403 }
       );
     }
 
     clearFailedAttempts("admin-login", lockoutKey);
     const token = signSessionToken({
-      sub: expectedUsername,
+      sub: admin.id,
       role: "admin",
-      ver: cred?.tokenVersion ?? 0,
+      ver: admin.tokenVersion,
     });
     const response = NextResponse.json({
       ok: true,
-      username: expectedUsername,
+      username: admin.username,
+      isPrimary: admin.isPrimary,
     });
     setSessionCookie(response, ADMIN_COOKIE_NAME, token, request);
     return response;

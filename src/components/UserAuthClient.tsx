@@ -268,7 +268,7 @@ export function UserAuthClient({
                 : "text-[#5e5e5e] hover:text-[#0f172a]"
             }`}
           >
-            Create PIN
+            Sign Up
           </button>
           <button
             type="button"

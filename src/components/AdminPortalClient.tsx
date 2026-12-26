@@ -25,12 +25,14 @@ import {
   Puzzle,
   Save,
   Search,
+  ShieldCheck,
   Sparkles,
   Star,
   Trash2,
   Wand2,
   X,
 } from "lucide-react";
+import { AdminAccessPanel } from "@/components/AdminAccessPanel";
 import { AnalyticsPanel } from "@/components/AnalyticsPanel";
 import { CompanyBanner } from "@/components/CompanyBanner";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -57,7 +59,7 @@ interface AdminPortalClientProps {
   initialAnalytics: AnalyticsPayload;
 }
 
-type AdminTab = "post" | "sync" | "jobs" | "companies" | "analytics";
+type AdminTab = "post" | "sync" | "jobs" | "companies" | "analytics" | "security";
 
 interface JobFormState {
   editingId: string | null;
@@ -1094,7 +1096,23 @@ export function AdminPortalClient({
           <BarChart3 className="h-4 w-4" />
           Analytics &amp; Heatmap
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("security")}
+          className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
+            activeTab === "security"
+              ? "bg-[#4f46e5] text-white"
+              : "border border-[#e2e8f0] bg-white text-[#333333] hover:bg-[#f8fafc]"
+          }`}
+        >
+          <ShieldCheck className="h-4 w-4" />
+          Admins &amp; Email
+        </button>
       </div>
+
+      {/* TAB: Admins & Email Settings */}
+      {activeTab === "security" && <AdminAccessPanel />}
 
       {/* TAB: Analytics & Location Heatmap */}
       {activeTab === "analytics" && (
