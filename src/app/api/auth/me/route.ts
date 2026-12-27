@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin, getCurrentUser } from "@/lib/auth";
 
 export async function GET() {
-  const user = await getCurrentUser();
-  return NextResponse.json({ user });
+  const [user, admin] = await Promise.all([
+    getCurrentUser(),
+    getCurrentAdmin(),
+  ]);
+  return NextResponse.json({ user, admin });
 }

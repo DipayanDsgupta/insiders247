@@ -7,6 +7,8 @@ import {
   setSessionCookie,
   signSessionToken,
 } from "@/lib/auth";
+import { buildSecurityUpdateEmail } from "@/lib/email-templates";
+import { sendSecurityEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import {
   checkAccountLockout,
@@ -159,6 +161,25 @@ export async function POST(request: NextRequest) {
       isPrimary: updated.isPrimary,
     });
     setSessionCookie(response, ADMIN_COOKIE_NAME, token, request);
+
+    if (updated.email) {
+      const adminUpdateTpl = buildSecurityUpdateEmail({
+        recipientName: updated.username,
+        subjectTitle: "Admin Password Reset Complete",
+        heading: "Admin Password Updated",
+        summary: `The administrator password for "${updated.username}" was successfully reset via recovery OTP.`,
+        detailLines: [
+          "Previous admin session cookies have been invalidated.",
+        ],
+        ctaLabel: "Open Admin Portal",
+        ctaUrl: "https://insiders247.com/admin",
+      });
+      void sendSecurityEmail({
+        to: updated.email,
+        ...adminUpdateTpl,
+      }).catch(() => {});
+    }
+
     return response;
   } catch {
     return NextResponse.json(

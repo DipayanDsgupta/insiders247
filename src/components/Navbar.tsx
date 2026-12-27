@@ -13,25 +13,28 @@ import {
   Moon,
   Search,
   Settings,
+  ShieldCheck,
   Sparkles,
   Sun,
   User as UserIcon,
   UserPlus,
 } from "lucide-react";
 import { useTheme } from "@/components/ThemeProvider";
-import type { SessionUserSummary } from "@/lib/auth";
+import type { AdminSessionSummary, SessionUserSummary } from "@/lib/auth";
 
 interface NavbarProps {
   initialUser: SessionUserSummary | null;
+  initialAdmin?: AdminSessionSummary | null;
 }
 
-export function Navbar({ initialUser }: NavbarProps) {
+export function Navbar({ initialUser, initialAdmin = null }: NavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
   const [query, setQuery] = useState("");
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [user, setUser] = useState<SessionUserSummary | null>(initialUser);
+  const [admin, setAdmin] = useState<AdminSessionSummary | null>(initialAdmin);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -40,11 +43,19 @@ export function Navbar({ initialUser }: NavbarProps) {
     let active = true;
     fetch("/api/auth/me")
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { user?: SessionUserSummary | null } | null) => {
-        if (active && data && "user" in data) {
-          setUser(data.user ?? null);
+      .then(
+        (
+          data: {
+            user?: SessionUserSummary | null;
+            admin?: AdminSessionSummary | null;
+          } | null
+        ) => {
+          if (active && data) {
+            if ("user" in data) setUser(data.user ?? null);
+            if ("admin" in data) setAdmin(data.admin ?? null);
+          }
         }
-      })
+      )
       .catch(() => {});
     return () => {
       active = false;
@@ -83,6 +94,16 @@ export function Navbar({ initialUser }: NavbarProps) {
       pathname === "/settings"
     ) {
       router.push("/");
+    }
+  }
+
+  async function handleAdminLogout() {
+    setMenuOpen(false);
+    await fetch("/api/admin/auth/logout", { method: "POST" });
+    setAdmin(null);
+    router.refresh();
+    if (pathname.startsWith("/admin")) {
+      router.push("/admin/login");
     }
   }
 
@@ -247,6 +268,17 @@ export function Navbar({ initialUser }: NavbarProps) {
                       <Settings className="h-4 w-4 text-[#5e5e5e]" />
                       <span>Settings</span>
                     </Link>
+
+                    {admin && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-[#4f46e5] hover:bg-[#eef2ff]"
+                      >
+                        <ShieldCheck className="h-4 w-4 text-[#4f46e5]" />
+                        <span>Admin Portal</span>
+                      </Link>
+                    )}
                   </div>
 
                   <div className="border-t border-[#e2e8f0] pt-1.5">
@@ -262,6 +294,99 @@ export function Navbar({ initialUser }: NavbarProps) {
                 </div>
               )}
             </div>
+          ) : admin ? (
+            /* Logged-in Admin Session: Show Theme toggle + Admin Profile Dropdown (no Sign In / Join Free) */
+            <>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                title={
+                  theme === "dark"
+                    ? "Switch to White Theme"
+                    : "Switch to Black Theme"
+                }
+                aria-label="Toggle White or Black theme"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#e2e8f0] text-[#5e5e5e] hover:bg-[#f8fafc] hover:text-[#0f172a] transition-colors"
+              >
+                {theme === "dark" ? (
+                  <Sun className="h-4 w-4 text-amber-400" />
+                ) : (
+                  <Moon className="h-4 w-4" />
+                )}
+              </button>
+
+              <div className="relative" ref={menuRef}>
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((v) => !v)}
+                  className={`inline-flex items-center gap-2 rounded-full border px-2 sm:px-3 py-1 text-xs sm:text-sm font-semibold transition-all duration-150 active:scale-[0.98] ${
+                    pathname.startsWith("/admin") || menuOpen
+                      ? "border-[#4f46e5] bg-[#eef2ff] text-[#4f46e5]"
+                      : "border-[#cbd5e1] bg-white text-[#0f172a] hover:bg-[#f8fafc]"
+                  }`}
+                >
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#4f46e5] text-white text-xs font-bold">
+                    {admin.username.slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="hidden sm:inline max-w-[110px] truncate">
+                    {admin.username}
+                  </span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 text-[#475569] transition-transform duration-200 ${
+                      menuOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                {menuOpen && (
+                  <div className="animate-dropdown-in origin-top-right absolute right-0 mt-2 w-60 rounded-xl border border-[#e2e8f0] bg-white p-2 shadow-xl z-50">
+                    <div className="border-b border-[#e2e8f0] px-3 py-2.5">
+                      <div className="flex items-center gap-1.5 text-sm font-bold text-[#0f172a] truncate">
+                        <span>{admin.username}</span>
+                        <span className="rounded-full bg-[#eef2ff] px-2 py-0.5 text-[10px] font-bold text-[#4f46e5]">
+                          {admin.isPrimary ? "Primary Admin" : "Admin"}
+                        </span>
+                      </div>
+                      {admin.email && (
+                        <div className="text-xs text-[#5e5e5e] truncate mt-0.5">
+                          {admin.email}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="py-1.5 space-y-0.5">
+                      <Link
+                        href="/admin"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc]"
+                      >
+                        <ShieldCheck className="h-4 w-4 text-[#4f46e5]" />
+                        <span>Admin Portal</span>
+                      </Link>
+                      <Link
+                        href="/jobs"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc]"
+                      >
+                        <Briefcase className="h-4 w-4 text-[#5e5e5e]" />
+                        <span>Public Job Board</span>
+                      </Link>
+                    </div>
+
+                    <div className="border-t border-[#e2e8f0] pt-1.5">
+                      <button
+                        type="button"
+                        onClick={handleAdminLogout}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-[#0f172a] hover:bg-[#f8fafc]"
+                      >
+                        <LogOut className="h-4 w-4 text-[#5e5e5e]" />
+                        <span>Sign Out Admin</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
           ) : (
             /* Logged-out Visitors: Theme toggle + Sign In + Join Free */
             <>

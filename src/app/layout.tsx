@@ -6,7 +6,7 @@ import { Navbar } from "@/components/Navbar";
 import { NavigationProgress } from "@/components/NavigationProgress";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { VisitTracker } from "@/components/VisitTracker";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin, getCurrentUser } from "@/lib/auth";
 import { APP_NAME, APP_TAGLINE, SITE_DOMAIN } from "@/lib/constants";
 
 export const metadata: Metadata = {
@@ -32,7 +32,10 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const currentUser = await getCurrentUser();
+  const [currentUser, currentAdmin] = await Promise.all([
+    getCurrentUser(),
+    getCurrentAdmin(),
+  ]);
 
   return (
     <html lang="en" className="h-full antialiased" suppressHydrationWarning>
@@ -45,8 +48,9 @@ export default async function RootLayout({
           <VisitTracker />
           <LocationSessionGate isSignedIn={Boolean(currentUser)} />
           <Navbar
-            key={currentUser?.id ?? "guest"}
+            key={`${currentUser?.id ?? "guest"}-${currentAdmin?.id ?? "no-admin"}`}
             initialUser={currentUser}
+            initialAdmin={currentAdmin}
           />
           <main className="flex-1 animate-page-enter">{children}</main>
           <Footer />

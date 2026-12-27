@@ -1,11 +1,11 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { hashResetCode } from "@/lib/auth";
+import { buildAdminResetOtpEmail } from "@/lib/email-templates";
 import { sendSecurityEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import {
   checkRateLimit,
-  escapeHtml,
   getClientIp,
   rateLimitExceededResponse,
   sanitizeTextInput,
@@ -63,11 +63,14 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    const adminEmailTpl = buildAdminResetOtpEmail({
+      username: admin.username,
+      code: resetCode,
+      expiresMinutes: 15,
+    });
     const delivery = await sendSecurityEmail({
       to: admin.email,
-      subject: "Insiders247 Admin — Password Reset Code",
-      text: `Admin recovery requested for "${admin.username}".\n\nYour 6-digit reset code is: ${resetCode}\n\nThis code expires in 15 minutes.`,
-      html: `<p>Admin password recovery requested for <strong>${escapeHtml(admin.username)}</strong>.</p><p>Your 6-digit recovery code is: <strong style="font-size:20px;letter-spacing:3px">${resetCode}</strong></p><p>This code expires in 15 minutes.</p>`,
+      ...adminEmailTpl,
     });
 
     if (delivery.delivered && !delivery.isSandbox) {

@@ -1,11 +1,11 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { hashResetCode } from "@/lib/auth";
+import { buildPinResetOtpEmail } from "@/lib/email-templates";
 import { sendSecurityEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import {
   checkRateLimit,
-  escapeHtml,
   getClientIp,
   rateLimitExceededResponse,
   sanitizeTextInput,
@@ -69,11 +69,14 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    const emailTpl = buildPinResetOtpEmail({
+      name: user.name,
+      code: resetCode,
+      expiresMinutes: 15,
+    });
     const delivery = await sendSecurityEmail({
       to: user.email,
-      subject: "Insiders247 — Your PIN Reset Code",
-      text: `Hi ${user.name},\n\nYour 6-digit PIN reset code is: ${resetCode}\n\nThis code expires in 15 minutes.`,
-      html: `<p>Hi ${escapeHtml(user.name)},</p><p>Your 6-digit PIN reset code is: <strong style="font-size:20px;letter-spacing:3px">${resetCode}</strong></p><p>This code expires in 15 minutes. If you did not request this, ignore this email.</p>`,
+      ...emailTpl,
     });
 
     if (delivery.delivered && !delivery.isSandbox) {

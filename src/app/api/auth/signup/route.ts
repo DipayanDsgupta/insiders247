@@ -6,6 +6,8 @@ import {
   USER_COOKIE_NAME,
 } from "@/lib/auth";
 import { reverseGeocodeCoords } from "@/lib/geo";
+import { buildWelcomeEmail } from "@/lib/email-templates";
+import { sendSecurityEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import {
   checkRateLimit,
@@ -172,6 +174,17 @@ export async function POST(request: NextRequest) {
     };
     const response = NextResponse.json({ user: safeUser }, { status: 201 });
     setSessionCookie(response, USER_COOKIE_NAME, token, request);
+
+    const welcomeTpl = buildWelcomeEmail({
+      name: user.name,
+      email: user.email,
+      locationLabel: user.locationLabel,
+    });
+    void sendSecurityEmail({
+      to: user.email,
+      ...welcomeTpl,
+    }).catch(() => {});
+
     return response;
   } catch {
     return NextResponse.json(

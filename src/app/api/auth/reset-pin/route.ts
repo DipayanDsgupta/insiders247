@@ -7,6 +7,8 @@ import {
   signSessionToken,
   USER_COOKIE_NAME,
 } from "@/lib/auth";
+import { buildSecurityUpdateEmail } from "@/lib/email-templates";
+import { sendSecurityEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import {
   checkAccountLockout,
@@ -146,6 +148,25 @@ export async function POST(request: NextRequest) {
       },
     });
     setSessionCookie(response, USER_COOKIE_NAME, token, request);
+
+    const updateTpl = buildSecurityUpdateEmail({
+      recipientName: updatedUser.name,
+      subjectTitle: "Your PIN Was Reset",
+      heading: "Your Sign-In PIN Was Updated",
+      summary:
+        "Your Insiders247 account PIN was successfully reset using your 6-digit verification code.",
+      detailLines: [
+        "All older active sessions have been signed out for security.",
+        "If you did not perform this reset, contact support immediately.",
+      ],
+      ctaLabel: "Open Your Dashboard",
+      ctaUrl: "https://insiders247.com/dashboard",
+    });
+    void sendSecurityEmail({
+      to: updatedUser.email,
+      ...updateTpl,
+    }).catch(() => {});
+
     return response;
   } catch {
     return NextResponse.json({ error: "PIN reset failed." }, { status: 500 });

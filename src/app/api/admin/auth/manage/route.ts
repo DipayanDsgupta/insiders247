@@ -9,6 +9,10 @@ import {
   verifyPin,
 } from "@/lib/auth";
 import { getAiConfigStatus, testAiConnection } from "@/lib/ai";
+import {
+  buildSecurityUpdateEmail,
+  buildTestDeliveryEmail,
+} from "@/lib/email-templates";
 import { getEmailConfigStatus, sendSecurityEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { sanitizeTextInput, verifySameOrigin } from "@/lib/security";
@@ -146,6 +150,23 @@ export async function PATCH(request: NextRequest) {
         message: "Admin password updated securely in database.",
       });
       setSessionCookie(res, ADMIN_COOKIE_NAME, token, request);
+      if (updated.email) {
+        const pwTpl = buildSecurityUpdateEmail({
+          recipientName: updated.username,
+          subjectTitle: "Admin Password Updated",
+          heading: "Admin Password Changed",
+          summary: `Your administrator password for "${updated.username}" was changed from the Admin Portal.`,
+          detailLines: [
+            "Previous admin session tokens were automatically rotated.",
+          ],
+          ctaLabel: "Open Admin Portal",
+          ctaUrl: "https://insiders247.com/admin",
+        });
+        void sendSecurityEmail({
+          to: updated.email,
+          ...pwTpl,
+        }).catch(() => {});
+      }
       return res;
     }
 
@@ -394,11 +415,10 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      const testTpl = buildTestDeliveryEmail({ recipientEmail: to });
       const result = await sendSecurityEmail({
         to,
-        subject: "Insiders247 — Email Delivery Test",
-        text: "Your Insiders247 outbound email service is working correctly for Forgot PIN & Admin Password Reset.",
-        html: "<p><strong>Success!</strong> Your Insiders247 outbound email service is working for <em>Forgot PIN</em> &amp; <em>Admin Password Reset</em>.</p>",
+        ...testTpl,
       });
 
       if (!result.delivered) {

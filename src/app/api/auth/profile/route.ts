@@ -8,6 +8,8 @@ import {
   USER_COOKIE_NAME,
 } from "@/lib/auth";
 import { reverseGeocodeCoords } from "@/lib/geo";
+import { buildSecurityUpdateEmail } from "@/lib/email-templates";
+import { sendSecurityEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import {
   checkRateLimit,
@@ -160,6 +162,34 @@ export async function PATCH(request: NextRequest) {
       });
       setSessionCookie(response, USER_COOKIE_NAME, newToken, request);
     }
+
+    if (isChangingPin || Boolean(name && name !== user.name)) {
+      const changeSummary =
+        isChangingPin && name && name !== user.name
+          ? "Your profile name and sign-in PIN were updated."
+          : isChangingPin
+            ? "Your account sign-in PIN was changed from Settings."
+            : `Your profile display name was updated to "${updated.name}".`;
+
+      const tpl = buildSecurityUpdateEmail({
+        recipientName: updated.name,
+        subjectTitle: isChangingPin ? "Account PIN Updated" : "Profile Updated",
+        heading: isChangingPin
+          ? "Your Account PIN Was Changed"
+          : "Your Profile Was Updated",
+        summary: changeSummary,
+        detailLines: isChangingPin
+          ? ["All older active sessions have been signed out automatically."]
+          : undefined,
+        ctaLabel: "View Profile Settings",
+        ctaUrl: "https://insiders247.com/settings",
+      });
+      void sendSecurityEmail({
+        to: updated.email,
+        ...tpl,
+      }).catch(() => {});
+    }
+
     return response;
   } catch {
     return NextResponse.json(

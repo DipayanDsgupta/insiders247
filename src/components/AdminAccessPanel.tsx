@@ -948,7 +948,7 @@ export function AdminAccessPanel() {
 
         {/* AI Engine Configuration (Primary Admin Only) */}
         {currentAdmin?.isPrimary && (
-          <section className="rounded-xl border border-[#e2e8f0] bg-white p-5 space-y-4 lg:col-span-2">
+          <section className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-2xs space-y-4 lg:col-span-12">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-[#4f46e5]" />
