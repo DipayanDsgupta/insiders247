@@ -189,7 +189,15 @@ function extractJsonObject(raw: string): unknown {
   }
 }
 
+let cachedDiscoveredGeminiModel: { model: string; expiresAt: number } | null = null;
+
 async function discoverGeminiFlashModel(apiKey: string): Promise<string | null> {
+  if (
+    cachedDiscoveredGeminiModel &&
+    cachedDiscoveredGeminiModel.expiresAt > Date.now()
+  ) {
+    return cachedDiscoveredGeminiModel.model;
+  }
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
@@ -210,10 +218,23 @@ async function discoverGeminiFlashModel(apiKey: string): Promise<string | null> 
       .filter((name) => name.startsWith("gemini-"));
 
     const preferredFlash = candidates
-      .filter((n) => n.includes("flash") && !n.includes("lite") && !n.includes("tts") && !n.includes("image"))
+      .filter(
+        (n) =>
+          n.includes("flash") &&
+          !n.includes("lite") &&
+          !n.includes("tts") &&
+          !n.includes("image")
+      )
       .sort()
       .reverse()[0];
-    return preferredFlash || candidates[0] || null;
+    const picked = preferredFlash || candidates[0] || null;
+    if (picked) {
+      cachedDiscoveredGeminiModel = {
+        model: picked,
+        expiresAt: Date.now() + 10 * 60 * 1000,
+      };
+    }
+    return picked;
   } catch {
     return null;
   }
@@ -224,9 +245,19 @@ async function callGeminiModel(
   model: string,
   systemPrompt: string,
   userPrompt: string,
-  maxTokens: number
+  maxTokens: number,
+  includeThinkingLow = model.startsWith("gemini-3")
 ): Promise<{ ok: boolean; status: number; text: string; errText: string }> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const generationConfig: Record<string, unknown> = {
+    temperature: 0.3,
+    maxOutputTokens: Math.max(maxTokens, 1024),
+    responseMimeType: "application/json",
+  };
+  if (includeThinkingLow) {
+    generationConfig.thinkingConfig = { thinkingLevel: "LOW" };
+  }
+
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -240,16 +271,22 @@ async function callGeminiModel(
           parts: [{ text: userPrompt }],
         },
       ],
-      generationConfig: {
-        temperature: 0.3,
-        maxOutputTokens: Math.max(maxTokens, 600),
-        responseMimeType: "application/json",
-      },
+      generationConfig,
     }),
-    signal: AbortSignal.timeout(18000),
+    signal: AbortSignal.timeout(25000),
   });
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
+    if (res.status === 400 && includeThinkingLow) {
+      return callGeminiModel(
+        apiKey,
+        model,
+        systemPrompt,
+        userPrompt,
+        maxTokens,
+        false
+      );
+    }
     return { ok: false, status: res.status, text: "", errText };
   }
   const data = (await res.json()) as {
