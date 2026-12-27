@@ -193,10 +193,20 @@ export function safeEqualStrings(a: string, b: string): boolean {
   return crypto.timingSafeEqual(digestA, digestB);
 }
 
-export function verifySameOrigin(request: NextRequest): NextResponse | null {
+export function verifySameOrigin(
+  request: NextRequest,
+  options?: { allowChromeExtension?: boolean }
+): NextResponse | null {
   const originHeader = request.headers.get("origin");
   if (!originHeader) {
     // Non-browser API clients (curl, server-to-server) or same-origin tools
+    return null;
+  }
+
+  if (
+    options?.allowChromeExtension &&
+    /^chrome-extension:\/\/[a-p]{32}$/i.test(originHeader.trim())
+  ) {
     return null;
   }
 

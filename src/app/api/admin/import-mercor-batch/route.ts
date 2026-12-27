@@ -24,7 +24,7 @@ async function uniqueJobSlug(baseTitle: string): Promise<string> {
 }
 
 export async function POST(request: NextRequest) {
-  const originError = verifySameOrigin(request);
+  const originError = verifySameOrigin(request, { allowChromeExtension: true });
   if (originError) return originError;
 
   const denied = await requireAdminApi();
