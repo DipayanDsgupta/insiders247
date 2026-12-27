@@ -23,6 +23,9 @@ export function Footer() {
           >
             Companies
           </Link>
+          <Link href="/vision" className="hover:text-[#4f46e5] transition-colors">
+            AI Vision
+          </Link>
           <Link href="/support" className="hover:text-[#4f46e5] transition-colors">
             Support
           </Link>

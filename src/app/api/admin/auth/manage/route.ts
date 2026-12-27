@@ -8,6 +8,7 @@ import {
   signSessionToken,
   verifyPin,
 } from "@/lib/auth";
+import { getAiConfigStatus, testAiConnection } from "@/lib/ai";
 import { getEmailConfigStatus, sendSecurityEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { sanitizeTextInput, verifySameOrigin } from "@/lib/security";
@@ -23,12 +24,13 @@ export async function GET() {
     );
   }
 
-  const [syncConfig, emailStatus, admins] = await Promise.all([
+  const [syncConfig, emailStatus, aiStatus, admins] = await Promise.all([
     prisma.syncConfig.findUnique({
       where: { id: "default" },
       select: { allowAdminRegistration: true },
     }),
     getEmailConfigStatus(),
+    getAiConfigStatus(),
     current.isPrimary
       ? prisma.adminCredential.findMany({
           select: {
@@ -57,6 +59,7 @@ export async function GET() {
     currentAdmin: current,
     allowAdminRegistration: Boolean(syncConfig?.allowAdminRegistration),
     emailStatus,
+    aiStatus,
     admins: admins.map((a) => ({
       ...a,
       createdAt: a.createdAt.toISOString(),
@@ -82,7 +85,8 @@ export async function PATCH(request: NextRequest) {
         | "toggle-registration"
         | "set-approval"
         | "change-password"
-        | "save-email";
+        | "save-email"
+        | "save-ai";
       allowAdminRegistration?: boolean;
       targetAdminId?: string;
       isApproved?: boolean;
@@ -97,6 +101,11 @@ export async function PATCH(request: NextRequest) {
       smtpSecure?: boolean;
       smtpUser?: string;
       smtpPass?: string;
+      aiProvider?: string;
+      geminiApiKey?: string;
+      groqApiKey?: string;
+      openrouterApiKey?: string;
+      anthropicApiKey?: string;
     };
 
     if (body.action === "change-password") {
@@ -267,6 +276,66 @@ export async function PATCH(request: NextRequest) {
       });
     }
 
+    if (body.action === "save-ai") {
+      if (!current.isPrimary) {
+        return NextResponse.json(
+          { error: "Only the Primary Admin can change AI settings." },
+          { status: 403 }
+        );
+      }
+
+      const existing = await prisma.syncConfig.findUnique({
+        where: { id: "default" },
+      });
+
+      const aiProvider =
+        sanitizeTextInput(body.aiProvider, 30)?.toLowerCase() ?? null;
+      const geminiApiKey =
+        body.geminiApiKey !== undefined && body.geminiApiKey.trim() !== ""
+          ? body.geminiApiKey.trim().slice(0, 240)
+          : existing?.geminiApiKey ?? null;
+      const groqApiKey =
+        body.groqApiKey !== undefined && body.groqApiKey.trim() !== ""
+          ? body.groqApiKey.trim().slice(0, 240)
+          : existing?.groqApiKey ?? null;
+      const openrouterApiKey =
+        body.openrouterApiKey !== undefined &&
+        body.openrouterApiKey.trim() !== ""
+          ? body.openrouterApiKey.trim().slice(0, 240)
+          : existing?.openrouterApiKey ?? null;
+      const anthropicApiKey =
+        body.anthropicApiKey !== undefined &&
+        body.anthropicApiKey.trim() !== ""
+          ? body.anthropicApiKey.trim().slice(0, 240)
+          : existing?.anthropicApiKey ?? null;
+
+      await prisma.syncConfig.upsert({
+        where: { id: "default" },
+        create: {
+          id: "default",
+          aiProvider,
+          geminiApiKey,
+          groqApiKey,
+          openrouterApiKey,
+          anthropicApiKey,
+        },
+        update: {
+          aiProvider,
+          geminiApiKey,
+          groqApiKey,
+          openrouterApiKey,
+          anthropicApiKey,
+        },
+      });
+
+      const aiStatus = await getAiConfigStatus();
+      return NextResponse.json({
+        ok: true,
+        aiStatus,
+        message: "AI engine configuration saved.",
+      });
+    }
+
     return NextResponse.json({ error: "Unknown action." }, { status: 400 });
   } catch {
     return NextResponse.json(
@@ -285,12 +354,33 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = (await request.json()) as {
-      action?: "create-admin" | "test-email";
+      action?: "create-admin" | "test-email" | "test-ai";
       username?: string;
       email?: string;
       password?: string;
       toEmail?: string;
     };
+
+    if (body.action === "test-ai") {
+      const testRes = await testAiConnection();
+      if (!testRes.ok) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              testRes.errorDetail ||
+              "AI provider test failed. Check your API key.",
+          },
+          { status: 502 }
+        );
+      }
+      return NextResponse.json({
+        ok: true,
+        provider: testRes.provider,
+        model: testRes.model,
+        message: `Connected to ${testRes.provider.toUpperCase()} (${testRes.model}) in ${testRes.latencyMs}ms: "${testRes.reply}"`,
+      });
+    }
 
     if (body.action === "test-email") {
       const to =

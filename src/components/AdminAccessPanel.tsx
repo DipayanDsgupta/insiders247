@@ -11,10 +11,12 @@ import {
   Mail,
   Send,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserPlus,
   X,
 } from "lucide-react";
+import type { AiConfigStatus } from "@/lib/ai";
 
 interface AdminAccountRow {
   id: string;
@@ -45,6 +47,7 @@ export function AdminAccessPanel() {
   const [admins, setAdmins] = useState<AdminAccountRow[]>([]);
   const [allowRegistration, setAllowRegistration] = useState(false);
   const [emailStatus, setEmailStatus] = useState<EmailStatusSummary | null>(null);
+  const [aiStatus, setAiStatus] = useState<AiConfigStatus | null>(null);
 
   const [notice, setNotice] = useState<{
     type: "success" | "error" | "warning";
@@ -77,6 +80,17 @@ export function AdminAccessPanel() {
   const [testToEmail, setTestToEmail] = useState("");
   const [sendingTest, setSendingTest] = useState(false);
 
+  // AI Engine settings (Free Gemini / Groq / OpenRouter / Anthropic Claude)
+  const [aiProvider, setAiProvider] = useState<
+    "gemini" | "groq" | "openrouter" | "anthropic"
+  >("gemini");
+  const [geminiApiKey, setGeminiApiKey] = useState("");
+  const [groqApiKey, setGroqApiKey] = useState("");
+  const [openrouterApiKey, setOpenrouterApiKey] = useState("");
+  const [anthropicApiKey, setAnthropicApiKey] = useState("");
+  const [savingAi, setSavingAi] = useState(false);
+  const [testingAi, setTestingAi] = useState(false);
+
   useEffect(() => {
     let active = true;
     fetch("/api/admin/auth/manage")
@@ -87,6 +101,7 @@ export function AdminAccessPanel() {
             currentAdmin: AdminAccountRow;
             allowAdminRegistration: boolean;
             emailStatus: EmailStatusSummary;
+            aiStatus?: AiConfigStatus;
             admins: AdminAccountRow[];
           } | null
         ) => {
@@ -94,6 +109,17 @@ export function AdminAccessPanel() {
           setCurrentAdmin(data.currentAdmin);
           setAllowRegistration(data.allowAdminRegistration);
           setEmailStatus(data.emailStatus);
+          if (data.aiStatus) {
+            setAiStatus(data.aiStatus);
+            if (
+              data.aiStatus.activeProvider === "anthropic" ||
+              data.aiStatus.activeProvider === "gemini" ||
+              data.aiStatus.activeProvider === "groq" ||
+              data.aiStatus.activeProvider === "openrouter"
+            ) {
+              setAiProvider(data.aiStatus.activeProvider);
+            }
+          }
           setAdmins(data.admins);
           if (data.currentAdmin?.email) {
             setTestToEmail(data.currentAdmin.email);
@@ -346,6 +372,78 @@ export function AdminAccessPanel() {
       });
     } finally {
       setSendingTest(false);
+    }
+  }
+
+  async function handleSaveAi(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingAi(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/admin/auth/manage", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save-ai",
+          aiProvider,
+          geminiApiKey: geminiApiKey || undefined,
+          groqApiKey: groqApiKey || undefined,
+          openrouterApiKey: openrouterApiKey || undefined,
+          anthropicApiKey: anthropicApiKey || undefined,
+        }),
+      });
+      const data = (await res.json()) as {
+        aiStatus?: AiConfigStatus;
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setNotice({
+          type: "error",
+          text: data.error || "Could not save AI engine config.",
+        });
+        return;
+      }
+      if (data.aiStatus) setAiStatus(data.aiStatus);
+      setGeminiApiKey("");
+      setGroqApiKey("");
+      setOpenrouterApiKey("");
+      setAnthropicApiKey("");
+      setNotice({
+        type: "success",
+        text: data.message || "AI engine settings saved.",
+      });
+    } finally {
+      setSavingAi(false);
+    }
+  }
+
+  async function handleTestAi() {
+    setTestingAi(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/admin/auth/manage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "test-ai" }),
+      });
+      const data = (await res.json()) as {
+        message?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        setNotice({
+          type: "error",
+          text: data.error || "AI test failed.",
+        });
+        return;
+      }
+      setNotice({
+        type: "success",
+        text: data.message || "AI engine connected cleanly!",
+      });
+    } finally {
+      setTestingAi(false);
     }
   }
 
@@ -792,6 +890,178 @@ export function AdminAccessPanel() {
                 </button>
               </div>
             </div>
+          </section>
+        )}
+
+        {/* AI Engine Configuration (Primary Admin Only) */}
+        {currentAdmin?.isPrimary && (
+          <section className="rounded-xl border border-[#e2e8f0] bg-white p-5 space-y-4 lg:col-span-2">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[#4f46e5]" />
+                <div>
+                  <h3 className="text-sm font-bold text-[#0f172a]">
+                    AI Engine (Free Tier Keys &amp; Claude Grants)
+                  </h3>
+                  <p className="text-xs text-[#5e5e5e]">
+                    Powers AI Career Matcher &amp; Role Copilot. Start free with
+                    Google Gemini or Groq, or plug in Anthropic Claude API
+                    credits.
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                  aiStatus?.mode === "live-llm"
+                    ? "bg-[#e8f5ee] text-[#057642]"
+                    : "bg-[#eef2ff] text-[#4f46e5]"
+                }`}
+              >
+                {aiStatus?.mode === "live-llm"
+                  ? `Active: ${aiStatus.activeProvider.toUpperCase()} (${aiStatus.activeModel})`
+                  : "Active: Built-In Fallback (Add free key to upgrade)"}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 rounded-full border border-[#e2e8f0] bg-[#f8fafc] p-1 text-xs font-semibold">
+              {(
+                [
+                  { id: "gemini", label: "Gemini (Free)" },
+                  { id: "groq", label: "Groq (Free)" },
+                  { id: "openrouter", label: "OpenRouter (Free)" },
+                  { id: "anthropic", label: "Claude API" },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setAiProvider(tab.id)}
+                  className={`rounded-full py-1.5 transition-colors ${
+                    aiProvider === tab.id
+                      ? "bg-[#4f46e5] text-white"
+                      : "text-[#5e5e5e]"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <form onSubmit={handleSaveAi} className="space-y-3 text-xs">
+              {aiProvider === "gemini" && (
+                <div className="space-y-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3">
+                  <div className="text-[11px] text-[#475569]">
+                    Get a 100% free API key (no credit card) from{" "}
+                    <strong>Google AI Studio (aistudio.google.com)</strong>{" "}
+                    and paste it below (`AIza...`). Uses{" "}
+                    <code>gemini-2.0-flash</code>.
+                  </div>
+                  <input
+                    type="password"
+                    value={geminiApiKey}
+                    onChange={(e) => setGeminiApiKey(e.target.value)}
+                    placeholder={
+                      aiStatus?.hasGeminiKey
+                        ? "Saved (enter new AIza... key to replace)"
+                        : "AIzaSy..."
+                    }
+                    className="h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3"
+                  />
+                </div>
+              )}
+
+              {aiProvider === "groq" && (
+                <div className="space-y-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3">
+                  <div className="text-[11px] text-[#475569]">
+                    Get a free API key from{" "}
+                    <strong>Groq Console (console.groq.com)</strong> and paste
+                    it below (`gsk_...`). Uses{" "}
+                    <code>llama-3.3-70b-versatile</code>.
+                  </div>
+                  <input
+                    type="password"
+                    value={groqApiKey}
+                    onChange={(e) => setGroqApiKey(e.target.value)}
+                    placeholder={
+                      aiStatus?.hasGroqKey
+                        ? "Saved (enter new gsk_... key to replace)"
+                        : "gsk_..."
+                    }
+                    className="h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3"
+                  />
+                </div>
+              )}
+
+              {aiProvider === "openrouter" && (
+                <div className="space-y-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3">
+                  <div className="text-[11px] text-[#475569]">
+                    Paste a free-tier key from{" "}
+                    <strong>openrouter.ai</strong> (`sk-or-v1-...`). Uses free{" "}
+                    <code>meta-llama/llama-3.3-70b-instruct:free</code>.
+                  </div>
+                  <input
+                    type="password"
+                    value={openrouterApiKey}
+                    onChange={(e) => setOpenrouterApiKey(e.target.value)}
+                    placeholder={
+                      aiStatus?.hasOpenrouterKey
+                        ? "Saved (enter new sk-or-... key to replace)"
+                        : "sk-or-v1-..."
+                    }
+                    className="h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3"
+                  />
+                </div>
+              )}
+
+              {aiProvider === "anthropic" && (
+                <div className="space-y-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3">
+                  <div className="text-[11px] text-[#475569]">
+                    Paste your <strong>Anthropic Claude</strong> API key
+                    (`sk-ant-...`) once startup credits are granted. Defaults to{" "}
+                    <code>claude-3-5-haiku-latest</code>.
+                  </div>
+                  <input
+                    type="password"
+                    value={anthropicApiKey}
+                    onChange={(e) => setAnthropicApiKey(e.target.value)}
+                    placeholder={
+                      aiStatus?.hasAnthropicKey
+                        ? "Saved (enter new sk-ant-... key to replace)"
+                        : "sk-ant-api03-..."
+                    }
+                    className="h-9 w-full rounded-lg border border-[#cbd5e1] bg-white px-3"
+                  />
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={savingAi}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#4f46e5] px-5 py-2 font-semibold text-white hover:bg-[#4338ca] disabled:opacity-60"
+                >
+                  {savingAi ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" />
+                  )}
+                  <span>Save AI Settings</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={testingAi}
+                  onClick={handleTestAi}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#4f46e5] px-4 py-2 font-semibold text-[#4f46e5] hover:bg-[#eef2ff] disabled:opacity-60"
+                >
+                  {testingAi ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  <span>Test AI Connection</span>
+                </button>
+              </div>
+            </form>
           </section>
         )}
       </div>

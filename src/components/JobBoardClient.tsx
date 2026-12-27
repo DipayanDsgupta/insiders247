@@ -17,8 +17,11 @@ import {
   Search,
   Sparkles,
   Wallet,
+  Wand2,
   X,
 } from "lucide-react";
+import { AiCareerMatcher } from "@/components/AiCareerMatcher";
+import { AiJobCoach } from "@/components/AiJobCoach";
 import { ApplyJobButton } from "@/components/ApplyJobButton";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { RichDescription } from "@/components/RichDescription";
@@ -61,6 +64,7 @@ export function JobBoardClient({
   const [companySlug, setCompanySlug] = useState(initialCompanySlug);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+  const [aiMatcherOpen, setAiMatcherOpen] = useState(false);
 
   const filteredJobs = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -149,6 +153,25 @@ export function JobBoardClient({
                 Explore flexible contracts, AI training projects, and global
                 remote roles with direct official application links.
               </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAiMatcherOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#4f46e5] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#4338ca] transition-colors shadow-2xs"
+                >
+                  <Wand2 className="h-3.5 w-3.5" />
+                  <span>
+                    {aiMatcherOpen ? "Hide AI Role Matcher" : "Ask AI Role Matcher"}
+                  </span>
+                </button>
+                <Link
+                  href="/vision"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#cbd5e1] bg-white px-4 py-1.5 text-xs font-semibold text-[#0f172a] hover:border-[#4f46e5] hover:text-[#4f46e5] transition-colors"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[#4f46e5]" />
+                  <span>AI Vision &amp; Startup Roadmap</span>
+                </Link>
+              </div>
             </div>
 
             <div className="grid grid-cols-3 gap-2.5 sm:gap-3 shrink-0">
@@ -209,6 +232,20 @@ export function JobBoardClient({
           </div>
         </section>
       )}
+
+      {/* AI Career Matcher */}
+      <AiCareerMatcher
+        isOpen={aiMatcherOpen}
+        onClose={() => setAiMatcherOpen(false)}
+        onSelectJobSlug={(slug) => {
+          const match = initialJobs.find((j) => j.slug === slug);
+          if (match) {
+            setSelectedJobId(match.id);
+            setMobileDetailOpen(true);
+            setAiMatcherOpen(false);
+          }
+        }}
+      />
 
       {/* Search & Filter Toolbar */}
       <section className="mb-4 rounded-xl border border-[#e2e8f0] bg-white p-3.5 sm:p-4 shadow-2xs">
@@ -589,6 +626,16 @@ export function JobBoardClient({
                       </>
                     )}
                   </button>
+                </div>
+
+                {/* AI Role Copilot */}
+                <div className="mt-4">
+                  <AiJobCoach
+                    jobSlug={activeJob.slug}
+                    jobTitle={activeJob.title}
+                    companyName={activeJob.company.name}
+                    compact={true}
+                  />
                 </div>
 
                 {/* Summary & Full Description */}

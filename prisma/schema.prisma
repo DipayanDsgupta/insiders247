@@ -93,6 +93,11 @@ model SyncConfig {
   smtpSecure             Boolean?
   smtpUser               String?
   smtpPass               String?
+  aiProvider             String?
+  geminiApiKey           String?
+  groqApiKey             String?
+  openrouterApiKey       String?
+  anthropicApiKey        String?
   updatedAt              DateTime @updatedAt
 }
 

@@ -13,6 +13,7 @@ import {
   Moon,
   Search,
   Settings,
+  Sparkles,
   Sun,
   User as UserIcon,
   UserPlus,
@@ -87,6 +88,7 @@ export function Navbar({ initialUser }: NavbarProps) {
 
   const isJobsActive = pathname === "/" || pathname.startsWith("/jobs");
   const isCompaniesActive = pathname.startsWith("/companies");
+  const isVisionActive = pathname.startsWith("/vision");
   const isAccountActive =
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/profile") ||
@@ -163,6 +165,18 @@ export function Navbar({ initialUser }: NavbarProps) {
           >
             <Building2 className="h-4 w-4 transition-transform duration-150" />
             <span className="hidden sm:inline">Companies</span>
+          </Link>
+
+          <Link
+            href="/vision"
+            className={`relative flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-all duration-150 ${
+              isVisionActive
+                ? "text-[#4f46e5] bg-[#eef2ff] font-semibold"
+                : "text-[#475569] hover:text-[#0f172a] hover:bg-[#f8fafc]"
+            }`}
+          >
+            <Sparkles className="h-4 w-4 transition-transform duration-150" />
+            <span className="hidden sm:inline">AI Vision</span>
           </Link>
 
           {user ? (

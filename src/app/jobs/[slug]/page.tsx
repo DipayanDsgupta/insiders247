@@ -13,6 +13,7 @@ import {
   MousePointerClick,
   Wallet,
 } from "lucide-react";
+import { AiJobCoach } from "@/components/AiJobCoach";
 import { ApplyJobButton } from "@/components/ApplyJobButton";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { RichDescription } from "@/components/RichDescription";
@@ -172,6 +173,14 @@ export default async function JobDetailPage({
               isSignedIn={Boolean(currentUser)}
               label="Apply"
               className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#4f46e5] px-7 py-3 sm:py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#4338ca] transition-colors"
+            />
+          </div>
+
+          <div className="mt-5">
+            <AiJobCoach
+              jobSlug={job.slug}
+              jobTitle={job.title}
+              companyName={job.company.name}
             />
           </div>
 
