@@ -7,9 +7,10 @@ import { NavigationProgress } from "@/components/NavigationProgress";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { VisitTracker } from "@/components/VisitTracker";
 import { getCurrentUser } from "@/lib/auth";
-import { APP_NAME, APP_TAGLINE } from "@/lib/constants";
+import { APP_NAME, APP_TAGLINE, SITE_DOMAIN } from "@/lib/constants";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(`https://${SITE_DOMAIN}`),
   title: {
     default: `${APP_NAME} — ${APP_TAGLINE}`,
     template: `%s | ${APP_NAME}`,

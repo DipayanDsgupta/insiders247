@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { SUPPORT_EMAIL } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 
 export interface SendSecurityEmailInput {
@@ -113,7 +114,7 @@ async function resolveMailerConfig(): Promise<ResolvedMailerConfig> {
     process.env.EMAIL_FROM?.trim() ||
     (smtpUser && smtpUser.includes("@")
       ? `Insiders247 <${smtpUser}>`
-      : "Insiders247 <no-reply@insiders247.com>");
+      : `Insiders247 <${SUPPORT_EMAIL}>`);
 
   const hasEnvProvider = Boolean(
     process.env.RESEND_API_KEY?.trim() ||

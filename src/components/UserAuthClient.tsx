@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { SUPPORT_EMAIL } from "@/lib/constants";
 import {
   AlertCircle,
   CheckCircle2,
@@ -557,6 +559,33 @@ export function UserAuthClient({
           <ShieldCheck className="h-3.5 w-3.5 text-[#057642]" />
           <span>Your PIN is hashed securely and never stored in plain text.</span>
         </div>
+
+        <p className="mt-3 text-center text-[11px] leading-relaxed text-[#64748b]">
+          By continuing, you agree to our{" "}
+          <Link href="/terms" className="font-medium text-[#4f46e5] hover:underline">
+            Terms
+          </Link>
+          ,{" "}
+          <Link href="/privacy" className="font-medium text-[#4f46e5] hover:underline">
+            Privacy Policy
+          </Link>{" "}
+          &amp;{" "}
+          <Link href="/cookies" className="font-medium text-[#4f46e5] hover:underline">
+            Cookie Policy
+          </Link>
+          . Need help?{" "}
+          <Link href="/support" className="font-medium text-[#4f46e5] hover:underline">
+            Support
+          </Link>{" "}
+          (
+          <a
+            href={`mailto:${SUPPORT_EMAIL}`}
+            className="font-medium text-[#4f46e5] hover:underline"
+          >
+            {SUPPORT_EMAIL}
+          </a>
+          )
+        </p>
       </div>
     </div>
   );

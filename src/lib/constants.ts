@@ -1,6 +1,8 @@
 export const APP_NAME = "Insiders247";
 export const APP_TAGLINE = "Curated Freelance & Remote Opportunities";
 export const APP_VERSION = "0.7.0";
+export const SUPPORT_EMAIL = "business@insiders247.com";
+export const SITE_DOMAIN = "insiders247.com";
 
 export const JOB_CATEGORIES = [
   "AI & Data Training",
