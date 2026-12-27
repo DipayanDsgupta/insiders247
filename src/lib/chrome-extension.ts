@@ -1803,3 +1803,827 @@ How Full Sync + Soft-Archive + Auto-Reopen Works:
     { name: "README.txt", content: readmeTxt },
   ]);
 }
+
+export function buildMicro1ExtensionZip(defaultPortalUrl: string): Buffer {
+  const cleanDefaultOrigin = defaultPortalUrl.replace(/\/+$/, "");
+
+  const manifestJson = JSON.stringify(
+    {
+      manifest_version: 3,
+      name: "Insiders247 micro1 Opportunities Sync",
+      version: "1.0.0",
+      description:
+        "Infinite-scroll scraper for refer.micro1.ai/opportunities — extracts each job's Share Referral modal link, skips duplicates, and publishes to Insiders247.",
+      icons: {
+        "128": "icon128.png",
+      },
+      background: {
+        service_worker: "background.js",
+      },
+      action: {
+        default_popup: "popup.html",
+        default_title: "Insiders247 micro1 Sync",
+      },
+      permissions: ["activeTab", "scripting", "storage", "tabs"],
+      host_permissions: [
+        "https://*/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+      ],
+    },
+    null,
+    2
+  );
+
+  const configJson = JSON.stringify(
+    {
+      defaultPortalUrl: cleanDefaultOrigin,
+    },
+    null,
+    2
+  );
+
+  const backgroundJs = `const STATE_KEY = "micro1SyncState";
+
+const DEFAULT_STATE = {
+  running: false,
+  stopRequested: false,
+  scrollRounds: 0,
+  totalFound: 0,
+  queued: 0,
+  processed: 0,
+  created: 0,
+  reopened: 0,
+  archived: 0,
+  skipped: 0,
+  failed: 0,
+  currentTitle: "",
+  message: "",
+  recentResults: [],
+};
+
+async function setState(patch) {
+  const cur = await getState();
+  const next = { ...cur, ...patch };
+  await chrome.storage.local.set({ [STATE_KEY]: next });
+  return next;
+}
+
+async function getState() {
+  const res = await chrome.storage.local.get([STATE_KEY]);
+  return { ...DEFAULT_STATE, ...(res && res[STATE_KEY] ? res[STATE_KEY] : {}) };
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function normalizeTitleClient(t) {
+  return String(t || "")
+    .replace(/[\\u200B-\\u200D\\uFEFF]/g, "")
+    .replace(/\\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function extractMicro1UuidClient(str) {
+  const m = String(str || "").match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+  return m ? m[1].toLowerCase() : "";
+}
+
+async function scrollStepAndCountCardsInTab() {
+  window.scrollTo({
+    top: Math.max(document.body.scrollHeight, document.documentElement.scrollHeight),
+    behavior: "instant",
+  });
+  await new Promise((r) => setTimeout(r, 1400));
+  return document.querySelectorAll('[data-testid="job-card"]').length;
+}
+
+function readAllMicro1CardsInTab() {
+  window.scrollTo({ top: 0, behavior: "instant" });
+  const cards = Array.from(document.querySelectorAll('[data-testid="job-card"]'));
+  const items = [];
+
+  for (let idx = 0; idx < cards.length; idx += 1) {
+    const card = cards[idx];
+    const h2 = card.querySelector("h2, h3");
+    const title = h2 ? h2.textContent.replace(/\\s+/g, " ").trim() : "";
+    if (!title) continue;
+
+    const fullText = card.innerText || card.textContent || "";
+    const payMatch = fullText.match(/Pay:\\s*([^\\n\\r]+)/i);
+    const pay = payMatch ? payMatch[1].replace(/Refer\\s+and\\s+earn.*$/i, "").trim() : "";
+
+    const openMatch = fullText.match(/(\\d+\\s+Openings?)/i);
+    const openings = openMatch ? openMatch[1].trim() : "";
+
+    const postedMatch = fullText.match(/(Posted\\s+[^\\n\\r]+?)(?:New|High|$)/i);
+    const postedText = postedMatch ? postedMatch[1].trim() : "";
+
+    const referBtn = Array.from(card.querySelectorAll("button")).find((b) =>
+      /refer\\s+and\\s+earn/i.test(b.textContent || "")
+    );
+    const referReward = referBtn ? referBtn.textContent.replace(/\\s+/g, " ").trim() : "";
+
+    const skills = [];
+    const skillDivs = Array.from(card.querySelectorAll("div")).filter((d) => {
+      if (d.children.length > 0 && !d.querySelector("button")) return false;
+      const t = (d.textContent || "").replace(/\\s+/g, " ").trim();
+      if (!t || t.length > 65 || /^\\+\\d+$/.test(t)) return false;
+      const cls = d.className || "";
+      return /border/i.test(cls) && /rounded/i.test(cls);
+    });
+    for (const el of skillDivs) {
+      const txt = (el.textContent || "").replace(/\\s+/g, " ").trim();
+      if (txt && !skills.includes(txt)) skills.push(txt);
+    }
+
+    items.push({
+      cardIndex: idx,
+      title,
+      pay,
+      openings,
+      postedText,
+      referReward,
+      skills,
+    });
+  }
+
+  const searchInput = document.querySelector('input[type="search"], input[placeholder*="search" i]');
+  const filterActive = Boolean(
+    searchInput && "value" in searchInput && String(searchInput.value || "").trim()
+  );
+
+  return { items, filterActive };
+}
+
+async function clickCardAndCaptureReferralLinkInTab(cardIndex) {
+  function findModalUrl() {
+    // Check inputs inside modal / Share your referral link dialog
+    const inputs = Array.from(document.querySelectorAll('input, textarea'));
+    for (const inp of inputs) {
+      const v = String(inp.value || "").trim();
+      if (/https?:\\/\\/[^\\s]*micro1\\.ai\\/post\\/[0-9a-f-]{12,}/i.test(v)) {
+        return v;
+      }
+    }
+    const dialogs = Array.from(
+      document.querySelectorAll('[role="dialog"], [aria-modal="true"], div')
+    ).filter((el) => /Share your referral link/i.test(el.textContent || ""));
+    for (const dlg of dialogs) {
+      const txt = dlg.textContent || "";
+      const m = txt.match(/https?:\\/\\/[^\\s"'<>]*micro1\\.ai\\/post\\/[0-9a-f-]+[^\\s"'<>]*/i);
+      if (m && m[0]) return m[0];
+    }
+    return "";
+  }
+
+  function closeModal() {
+    const dlg = Array.from(
+      document.querySelectorAll('[role="dialog"], [aria-modal="true"]')
+    ).pop();
+    const scope =
+      dlg ||
+      Array.from(document.querySelectorAll("div")).find(
+        (d) =>
+          /Share your referral link/i.test(d.textContent || "") &&
+          d.querySelector("button")
+      );
+    if (scope) {
+      const btns = Array.from(scope.querySelectorAll("button"));
+      const closeBtn = btns.find(
+        (b) => !/copy/i.test(b.textContent || "")
+      );
+      if (closeBtn) {
+        closeBtn.click();
+        return;
+      }
+    }
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true })
+    );
+  }
+
+  // Ensure no stale modal is open
+  if (findModalUrl()) {
+    closeModal();
+    await new Promise((r) => setTimeout(r, 250));
+  }
+
+  const cards = document.querySelectorAll('[data-testid="job-card"]');
+  const card = cards[cardIndex];
+  if (!card) return { error: "Card missing after re-render" };
+
+  try {
+    card.scrollIntoView({ behavior: "instant", block: "center" });
+  } catch {
+    // ignore
+  }
+
+  const referBtn = Array.from(card.querySelectorAll("button")).find((b) =>
+    /refer\\s+and\\s+earn/i.test(b.textContent || "")
+  );
+  if (!referBtn) {
+    return { error: "Refer and earn button not found on card" };
+  }
+
+  referBtn.click();
+
+  let capturedUrl = "";
+  const started = Date.now();
+  while (Date.now() - started < 3500) {
+    await new Promise((r) => setTimeout(r, 120));
+    capturedUrl = findModalUrl();
+    if (capturedUrl) break;
+  }
+
+  closeModal();
+  await new Promise((r) => setTimeout(r, 180));
+
+  if (!capturedUrl) {
+    return { error: "Timed out reading referral link from modal" };
+  }
+  return { referralUrl: capturedUrl };
+}
+
+async function runMicro1Sync(payload) {
+  const { portalOrigin, tabId, isActive, autoScroll, fullSweepArchive } = payload;
+
+  await setState({
+    ...DEFAULT_STATE,
+    running: true,
+    stopRequested: false,
+    message: "Checking existing micro1 jobs on " + portalOrigin + "...",
+  });
+
+  const preRes = await fetch(portalOrigin + "/api/admin/import-micro1-batch", {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: "preflight" }),
+  });
+
+  if (preRes.status === 401 || preRes.status === 403) {
+    await setState({
+      running: false,
+      message: "Admin login required! Sign in at " + portalOrigin + "/admin first, then retry.",
+    });
+    return;
+  }
+
+  if (!preRes.ok) {
+    await setState({
+      running: false,
+      message: "Preflight error (HTTP " + preRes.status + "). Check Portal URL.",
+    });
+    return;
+  }
+
+  const pre = await preRes.json();
+  const activeJobIds = new Set(pre.existingJobIds || []);
+  const activeUrls = new Set(pre.existingUrls || []);
+  const activeTitles = new Set(pre.existingTitles || []);
+  const inactiveJobIds = new Set(pre.inactiveJobIds || []);
+
+  // Phase 1: Infinite-scroll loader
+  let scrollReachedBottom = !autoScroll;
+  let scrollRounds = 0;
+
+  if (autoScroll) {
+    let lastCount = 0;
+    let stableChecks = 0;
+    for (let round = 1; round <= 60; round += 1) {
+      const curState = await getState();
+      if (curState.stopRequested) {
+        await setState({ running: false, message: "Sync stopped during infinite scroll." });
+        return;
+      }
+      scrollRounds = round;
+      const [{ result: count }] = await chrome.scripting.executeScript({
+        target: { tabId },
+        func: scrollStepAndCountCardsInTab,
+      });
+      await setState({
+        scrollRounds: round,
+        totalFound: count || 0,
+        message: "Scrolling infinite feed... loaded " + (count || 0) + " opportunities (round " + round + ")",
+      });
+      if ((count || 0) > lastCount) {
+        lastCount = count || 0;
+        stableChecks = 0;
+      } else {
+        stableChecks += 1;
+        if (stableChecks >= 3) {
+          scrollReachedBottom = true;
+          break;
+        }
+      }
+    }
+  }
+
+  // Phase 2: Read all loaded cards
+  const [{ result: scan }] = await chrome.scripting.executeScript({
+    target: { tabId },
+    func: readAllMicro1CardsInTab,
+  });
+
+  const allCards = (scan && scan.items) || [];
+  const filterActive = Boolean(scan && scan.filterActive);
+
+  if (allCards.length === 0) {
+    await setState({
+      running: false,
+      message: "No micro1 job cards found. Open https://refer.micro1.ai/opportunities first.",
+    });
+    return;
+  }
+
+  const cardsToVisit = fullSweepArchive
+    ? allCards
+    : allCards.filter((c) => !activeTitles.has(normalizeTitleClient(c.title)));
+
+  const fastSkipped = allCards.length - cardsToVisit.length;
+  await setState({
+    totalFound: allCards.length,
+    queued: cardsToVisit.length,
+    skipped: fastSkipped,
+    message:
+      cardsToVisit.length === 0
+        ? "All " + allCards.length + " micro1 roles are already published!"
+        : "Found " + allCards.length + " roles (" + fastSkipped + " already active, syncing " + cardsToVisit.length + ")...",
+  });
+
+  const seenJobIds = [];
+  const recentResults = [];
+  let created = 0;
+  let reopened = 0;
+  let skipped = fastSkipped;
+  let failed = 0;
+
+  for (let i = 0; i < cardsToVisit.length; i += 1) {
+    const curState = await getState();
+    if (curState.stopRequested) {
+      await setState({
+        running: false,
+        message: "Stopped after " + i + "/" + cardsToVisit.length + " cards. Added " + created + ".",
+      });
+      return;
+    }
+
+    const card = cardsToVisit[i];
+    await setState({
+      processed: i + 1,
+      currentTitle: card.title,
+      message: "Capturing referral link (" + (i + 1) + "/" + cardsToVisit.length + "): " + card.title,
+    });
+
+    const [{ result: modalRes }] = await chrome.scripting.executeScript({
+      target: { tabId },
+      args: [card.cardIndex],
+      func: clickCardAndCaptureReferralLinkInTab,
+    });
+
+    if (!modalRes || !modalRes.referralUrl) {
+      failed += 1;
+      recentResults.push({
+        title: card.title,
+        status: "error",
+        referralUrl: (modalRes && modalRes.error) || "Modal capture failed",
+      });
+      await setState({ failed, recentResults: recentResults.slice(-20) });
+      continue;
+    }
+
+    const referralUrl = modalRes.referralUrl;
+    const jobId = extractMicro1UuidClient(referralUrl);
+    if (jobId) seenJobIds.push(jobId);
+
+    // Handle active duplicate
+    if (jobId && activeJobIds.has(jobId)) {
+      skipped += 1;
+      recentResults.push({ title: card.title, status: "duplicate", referralUrl });
+      await setState({ skipped, recentResults: recentResults.slice(-20) });
+      continue;
+    }
+
+    // Handle returning archived job
+    if (jobId && inactiveJobIds.has(jobId)) {
+      try {
+        const reopenRes = await fetch(portalOrigin + "/api/admin/import-micro1-batch", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "reopen", jobId }),
+        });
+        const reopenData = await reopenRes.json().catch(() => ({}));
+        if (reopenRes.ok && reopenData.status === "reopened") {
+          reopened += 1;
+          inactiveJobIds.delete(jobId);
+          activeJobIds.add(jobId);
+          recentResults.push({ title: card.title, status: "reopened", referralUrl });
+          await setState({ reopened, recentResults: recentResults.slice(-20) });
+          continue;
+        }
+      } catch {
+        // fall through to import
+      }
+    }
+
+    try {
+      const impRes = await fetch(portalOrigin + "/api/admin/import-micro1-batch", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "import",
+          jobId,
+          referralUrl,
+          title: card.title,
+          pay: card.pay,
+          skills: card.skills,
+          openings: card.openings,
+          postedText: card.postedText,
+          referReward: card.referReward,
+          isActive,
+        }),
+      });
+      const impData = await impRes.json().catch(() => ({}));
+      if (impRes.ok && impData.status === "created") {
+        created += 1;
+        if (jobId) activeJobIds.add(jobId);
+        activeUrls.add(referralUrl);
+        activeTitles.add(normalizeTitleClient(card.title));
+        recentResults.push({
+          title: (impData.job && impData.job.title) || card.title,
+          status: "created",
+          referralUrl: (impData.job && impData.job.referralUrl) || referralUrl,
+        });
+      } else if (impRes.ok && impData.status === "duplicate") {
+        skipped += 1;
+        recentResults.push({ title: card.title, status: "duplicate", referralUrl });
+      } else {
+        failed += 1;
+        recentResults.push({
+          title: card.title,
+          status: "error",
+          referralUrl: impData.error || "Import failed",
+        });
+      }
+    } catch (err) {
+      failed += 1;
+      recentResults.push({
+        title: card.title,
+        status: "error",
+        referralUrl: err instanceof Error ? err.message : "Network error",
+      });
+    }
+
+    await setState({
+      created,
+      reopened,
+      skipped,
+      failed,
+      recentResults: recentResults.slice(-20),
+    });
+    await sleep(160);
+  }
+
+  let archived = 0;
+  let archiveNote = "";
+  if (fullSweepArchive) {
+    try {
+      const recRes = await fetch(portalOrigin + "/api/admin/import-micro1-batch", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "reconcile",
+          seenJobIds,
+          fullSweepVerified: Boolean(autoScroll && scrollReachedBottom && !filterActive),
+          filterActive,
+        }),
+      });
+      const recData = await recRes.json().catch(() => ({}));
+      if (recRes.ok && !recData.skippedReconcile) {
+        archived = recData.archivedCount || 0;
+        for (const aj of recData.archivedJobs || []) {
+          recentResults.push({
+            title: aj.title,
+            status: "archived",
+            referralUrl: "Expired on micro1 — set OFF",
+          });
+        }
+      } else if (recData.reason) {
+        archiveNote = " (" + recData.reason + ")";
+      }
+    } catch {
+      // ignore archive error
+    }
+  }
+
+  await setState({
+    running: false,
+    archived,
+    currentTitle: "",
+    recentResults: recentResults.slice(-20),
+    message:
+      "Done! Scanned " +
+      allCards.length +
+      " micro1 roles: +" +
+      created +
+      " added (" +
+      (isActive ? "Active" : "Drafts") +
+      "), " +
+      reopened +
+      " reopened, " +
+      archived +
+      " archived OFF, " +
+      skipped +
+      " skipped." +
+      archiveNote,
+  });
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg && msg.type === "START_MICRO1_SYNC") {
+    getState().then((cur) => {
+      if (cur.running) {
+        sendResponse({ ok: false });
+        return;
+      }
+      runMicro1Sync(msg.payload);
+      sendResponse({ ok: true });
+    });
+    return true;
+  }
+  if (msg && msg.type === "STOP_MICRO1_SYNC") {
+    setState({ stopRequested: true, message: "Stopping after current role..." });
+    sendResponse({ ok: true });
+    return true;
+  }
+  return false;
+});
+`;
+
+  const popupHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Insiders247 micro1 Sync</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { width: 360px; margin: 0; padding: 14px; background: #f8fafc; color: #0f172a; }
+    .head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .badge { width: 32px; height: 32px; border-radius: 8px; background: #059669; color: #fff; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .tag { display: inline-block; background: #d1fae5; color: #065f46; font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 999px; margin-left: 4px; }
+    .title { font-size: 13px; font-weight: 700; }
+    .sub { font-size: 11px; color: #5e5e5e; margin-top: 2px; }
+    label { display: block; font-size: 11px; font-weight: 600; color: #333; margin: 8px 0 4px; }
+    input[type="url"], select { width: 100%; height: 32px; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 12px; background: #fff; }
+    .check { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; font-size: 11px; color: #333; cursor: pointer; }
+    button { width: 100%; margin-top: 10px; border: none; border-radius: 999px; padding: 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .btn-primary { background: #059669; color: #fff; }
+    .btn-primary:hover { background: #047857; }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-stop { background: #dc2626; color: #fff; }
+    .card { margin-top: 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; padding: 10px; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; text-align: center; }
+    .stat { background: #f8fafc; border-radius: 8px; padding: 6px 2px; }
+    .stat strong { display: block; font-size: 13px; color: #0f172a; }
+    .stat span { font-size: 9px; color: #5e5e5e; }
+    .stat.new strong { color: #059669; }
+    .stat.reopen strong { color: #2563eb; }
+    .stat.arch strong { color: #d97706; }
+    .msg { margin-top: 8px; font-size: 11px; line-height: 1.4; color: #0f172a; font-weight: 600; }
+    .cur { margin-top: 4px; font-size: 11px; color: #059669; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .log { margin-top: 8px; max-height: 135px; overflow-y: auto; border-top: 1px solid #e2e8f0; padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
+    .log-row { font-size: 10px; padding: 4px 6px; border-radius: 6px; background: #f8fafc; }
+    .log-row.created { background: #ecfdf5; border-left: 3px solid #059669; }
+    .log-row.reopened { background: #eff6ff; border-left: 3px solid #2563eb; }
+    .log-row.archived { background: #fef3c7; border-left: 3px solid #d97706; }
+    .log-row.duplicate { background: #eef2ff; border-left: 3px solid #4f46e5; }
+    .log-row.error { background: #fef2f2; border-left: 3px solid #dc2626; }
+    .log-title { font-weight: 700; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .log-url { color: #475569; font-family: monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  </style>
+</head>
+<body>
+  <div class="head">
+    <div class="badge">m1</div>
+    <div>
+      <div class="title">micro1 Infinite Sync <span class="tag">v1.0</span></div>
+      <div class="sub">Run on refer.micro1.ai/opportunities</div>
+    </div>
+  </div>
+
+  <label for="portalUrl">Insiders247 Portal URL</label>
+  <input id="portalUrl" type="url" placeholder="https://insiders247.com" />
+
+  <label for="publishMode">When New micro1 Jobs Are Found</label>
+  <select id="publishMode">
+    <option value="draft">Save as Draft (OFF - Review in Admin)</option>
+    <option value="active">Directly Post (ON - Live for Users)</option>
+  </select>
+
+  <label class="check">
+    <input id="autoScroll" type="checkbox" checked />
+    <span>Auto-scroll infinite page until every opportunity loads</span>
+  </label>
+
+  <label class="check">
+    <input id="fullSweepArchive" type="checkbox" />
+    <span>Full sweep &amp; soft-archive closed roles (clicks all cards; slower)</span>
+  </label>
+
+  <button id="syncAllBtn" class="btn-primary" type="button">Sync All micro1 Opportunities</button>
+  <button id="stopBtn" class="btn-stop" type="button" style="display:none;">Stop Sync</button>
+
+  <div id="statusCard" class="card" style="display:none;">
+    <div class="grid">
+      <div class="stat new"><strong id="createdVal">0</strong><span>Added</span></div>
+      <div class="stat reopen"><strong id="reopenedVal">0</strong><span>Reopened</span></div>
+      <div class="stat arch"><strong id="archivedVal">0</strong><span>Archived</span></div>
+      <div class="stat"><strong id="progressVal">0/0</strong><span>Queue</span></div>
+    </div>
+    <div id="msgVal" class="msg"></div>
+    <div id="curVal" class="cur"></div>
+    <div id="logList" class="log" style="display:none;"></div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>`;
+
+  const popupJs = `const portalInput = document.getElementById("portalUrl");
+const publishSelect = document.getElementById("publishMode");
+const autoScrollCheck = document.getElementById("autoScroll");
+const fullSweepCheck = document.getElementById("fullSweepArchive");
+const syncAllBtn = document.getElementById("syncAllBtn");
+const stopBtn = document.getElementById("stopBtn");
+
+const statusCard = document.getElementById("statusCard");
+const createdVal = document.getElementById("createdVal");
+const reopenedVal = document.getElementById("reopenedVal");
+const archivedVal = document.getElementById("archivedVal");
+const progressVal = document.getElementById("progressVal");
+const msgVal = document.getElementById("msgVal");
+const curVal = document.getElementById("curVal");
+const logList = document.getElementById("logList");
+
+function renderState(state) {
+  if (!state) return;
+  const hasActivity = state.running || state.message || state.totalFound > 0;
+  statusCard.style.display = hasActivity ? "block" : "none";
+  createdVal.textContent = String(state.created || 0);
+  reopenedVal.textContent = String(state.reopened || 0);
+  archivedVal.textContent = String(state.archived || 0);
+  progressVal.textContent = (state.processed || 0) + "/" + (state.queued || 0);
+  msgVal.textContent = state.message || "";
+  curVal.textContent = state.currentTitle ? "Processing: " + state.currentTitle : "";
+  syncAllBtn.disabled = Boolean(state.running);
+  stopBtn.style.display = state.running ? "block" : "none";
+
+  const results = Array.isArray(state.recentResults) ? state.recentResults : [];
+  if (results.length > 0) {
+    logList.style.display = "flex";
+    logList.replaceChildren();
+    for (const r of results.slice().reverse()) {
+      const row = document.createElement("div");
+      row.className = "log-row " + (r.status || "");
+      const titleEl = document.createElement("div");
+      titleEl.className = "log-title";
+      const badge =
+        r.status === "created"
+          ? "ADDED"
+          : r.status === "reopened"
+            ? "REOPENED"
+            : r.status === "archived"
+              ? "ARCHIVED OFF"
+              : r.status === "duplicate"
+                ? "SKIPPED"
+                : "FAILED";
+      titleEl.textContent = "[" + badge + "] " + (r.title || "Role");
+      const urlEl = document.createElement("div");
+      urlEl.className = "log-url";
+      urlEl.textContent = r.referralUrl || "";
+      row.appendChild(titleEl);
+      row.appendChild(urlEl);
+      logList.appendChild(row);
+    }
+  } else {
+    logList.style.display = "none";
+  }
+}
+
+async function init() {
+  let fallbackUrl = "https://insiders247.com";
+  try {
+    const res = await fetch(chrome.runtime.getURL("config.json"));
+    const cfg = await res.json();
+    if (cfg && cfg.defaultPortalUrl) fallbackUrl = cfg.defaultPortalUrl;
+  } catch {
+    // ignore
+  }
+
+  chrome.storage.local.get(
+    ["portalUrl", "publishMode", "autoScroll", "fullSweepArchive", "micro1SyncState"],
+    (stored) => {
+      portalInput.value = (stored && stored.portalUrl) || fallbackUrl;
+      if (stored && stored.publishMode) publishSelect.value = stored.publishMode;
+      if (stored && typeof stored.autoScroll === "boolean") {
+        autoScrollCheck.checked = stored.autoScroll;
+      }
+      if (stored && typeof stored.fullSweepArchive === "boolean") {
+        fullSweepCheck.checked = stored.fullSweepArchive;
+      }
+      if (stored && stored.micro1SyncState) {
+        renderState(stored.micro1SyncState);
+      }
+    }
+  );
+}
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.micro1SyncState) {
+    renderState(changes.micro1SyncState.newValue);
+  }
+});
+
+syncAllBtn.addEventListener("click", async () => {
+  let portalOrigin = "";
+  try {
+    const raw = (portalInput.value || "").trim().replace(/\\/+$/, "");
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error("Invalid URL");
+    }
+    portalOrigin = parsed.origin;
+  } catch {
+    renderState({ running: false, message: "Enter a valid http:// or https:// portal URL." });
+    return;
+  }
+
+  const isActive = publishSelect.value === "active";
+  const autoScroll = Boolean(autoScrollCheck.checked);
+  const fullSweepArchive = Boolean(fullSweepCheck.checked);
+  await chrome.storage.local.set({
+    portalUrl: portalOrigin,
+    publishMode: publishSelect.value,
+    autoScroll,
+    fullSweepArchive,
+  });
+
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !tab.id || !/refer\\.micro1\\.ai/i.test(tab.url || "")) {
+    renderState({
+      running: false,
+      message: "Open https://refer.micro1.ai/opportunities in this tab first.",
+    });
+    return;
+  }
+
+  chrome.runtime.sendMessage({
+    type: "START_MICRO1_SYNC",
+    payload: {
+      portalOrigin,
+      tabId: tab.id,
+      isActive,
+      autoScroll,
+      fullSweepArchive,
+    },
+  });
+});
+
+stopBtn.addEventListener("click", () => {
+  chrome.runtime.sendMessage({ type: "STOP_MICRO1_SYNC" });
+});
+
+init();
+`;
+
+  const readmeTxt = `Insiders247 micro1 Opportunities Sync (v1.0)
+=============================================
+
+Install in Chrome:
+1. Unzip this folder (e.g. Documents\\insiders247-micro1-sync).
+2. Go to chrome://extensions -> enable "Developer mode" -> Click "Load unpacked".
+3. Select the unzipped folder.
+
+How micro1 Infinite-Scroll Sync Works:
+1. Sign in to your Insiders247 Admin tab (/admin).
+2. Open https://refer.micro1.ai/opportunities while signed in.
+3. Click "Insiders247 micro1 Sync" -> pick Drafts or Active -> click "Sync All micro1 Opportunities".
+4. It auto-scrolls the page to load every infinite-scroll opportunity, skips duplicates, clicks "Refer and earn" on each new card to capture your exact Share referral link modal URL, fetches full details, and binds that exact referral link to the Apply button.
+`;
+
+  return buildZipArchive([
+    { name: "manifest.json", content: manifestJson },
+    { name: "config.json", content: configJson },
+    { name: "background.js", content: backgroundJs },
+    { name: "popup.html", content: popupHtml },
+    { name: "popup.js", content: popupJs },
+    { name: "icon128.png", content: generateClipperIconPng(128, [5, 150, 105]) },
+    { name: "README.txt", content: readmeTxt },
+  ]);
+}

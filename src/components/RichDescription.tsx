@@ -64,14 +64,29 @@ function cleanHeadingTitle(raw: string): string {
 }
 
 export function RichDescription({ content }: RichDescriptionProps) {
-  const lines = content.split(/\r?\n/);
+  const rawLines = content.split(/\r?\n/).map((raw) => unescapeMarkdownPunctuation(raw).trim());
+
+  // Trim leading/trailing blank lines or dividers and collapse consecutive blank lines
+  const compactLines: string[] = [];
+  for (const line of rawLines) {
+    const isBlank = !line || /^(?:-{3,}|\*{3,}|_{3,})$/.test(line);
+    if (isBlank) {
+      if (compactLines.length > 0 && compactLines[compactLines.length - 1] !== "") {
+        compactLines.push("");
+      }
+    } else {
+      compactLines.push(line);
+    }
+  }
+  while (compactLines.length > 0 && compactLines[compactLines.length - 1] === "") {
+    compactLines.pop();
+  }
 
   return (
-    <div className="space-y-2.5 text-[14.5px] leading-[1.65] text-[#2f3337]">
-      {lines.map((rawLine, index) => {
-        const line = unescapeMarkdownPunctuation(rawLine).trim();
-        if (!line || /^(?:-{3,}|\*{3,}|_{3,})$/.test(line)) {
-          return <div key={index} className="h-1" />;
+    <div className="space-y-2 text-[14.5px] leading-[1.6] text-[#2f3337] break-words">
+      {compactLines.map((line, index) => {
+        if (!line) {
+          return <div key={index} className="h-0.5" />;
         }
 
         const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
@@ -81,7 +96,7 @@ export function RichDescription({ content }: RichDescriptionProps) {
           return (
             <h3
               key={index}
-              className="mt-4 border-b border-[#e2e8f0] pb-1.5 text-[15px] font-bold tracking-tight text-[#0f172a] first:mt-0"
+              className="mt-3.5 border-b border-[#e2e8f0] pb-1 text-[15px] font-bold tracking-tight text-[#0f172a] first:mt-0"
             >
               {title}
             </h3>
@@ -92,8 +107,8 @@ export function RichDescription({ content }: RichDescriptionProps) {
           const itemText = line.replace(/^(?:[-*•●◦])\s+/, "");
           return (
             <div key={index} className="flex items-start gap-2.5 pl-1">
-              <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#4f46e5]" />
-              <span className="flex-1">{renderInlineMarkdown(itemText)}</span>
+              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#4f46e5]" />
+              <span className="flex-1 min-w-0">{renderInlineMarkdown(itemText)}</span>
             </div>
           );
         }

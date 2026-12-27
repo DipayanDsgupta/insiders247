@@ -347,7 +347,7 @@ function formatMicro1Compensation(item: Micro1ApiJob): string {
   return "";
 }
 
-async function fetchMicro1ReferralJob(
+export async function fetchMicro1ReferralJob(
   cleanReferralUrl: string
 ): Promise<ExtractedJobDraft | null> {
   const parsed = new URL(cleanReferralUrl);
@@ -364,25 +364,33 @@ async function fetchMicro1ReferralJob(
   const jobId = jobIdMatch?.[1] ?? "";
 
   let matchedApiJob: Micro1ApiJob | undefined;
-  let allPortalJobs: Micro1ApiJob[] = [];
+  const allPortalJobs: Micro1ApiJob[] = [];
 
   if (referralCode) {
     try {
-      const apiUrl = `https://prod-api.micro1.ai/api/v1/job/portal/referral/${encodeURIComponent(
-        referralCode
-      )}/jobs?page=1&limit=100`;
-      const res = await fetch(apiUrl, {
-        headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(9000),
-      });
-      if (res.ok) {
+      for (let page = 1; page <= 4; page += 1) {
+        const apiUrl = `https://prod-api.micro1.ai/api/v1/job/portal/referral/${encodeURIComponent(
+          referralCode
+        )}/jobs?page=${page}&limit=100`;
+        const res = await fetch(apiUrl, {
+          headers: { Accept: "application/json" },
+          signal: AbortSignal.timeout(9000),
+        });
+        if (!res.ok) break;
         const json = (await res.json()) as { data?: Micro1ApiJob[] };
-        allPortalJobs = json.data ?? [];
+        const pageRows = json.data ?? [];
+        allPortalJobs.push(...pageRows);
         if (jobId) {
-          matchedApiJob = allPortalJobs.find((j) => j.job_id === jobId);
-        } else if (allPortalJobs.length > 0) {
-          matchedApiJob = allPortalJobs[0];
+          const hit = pageRows.find((j) => j.job_id === jobId);
+          if (hit) {
+            matchedApiJob = hit;
+            break;
+          }
         }
+        if (pageRows.length < 100) break;
+      }
+      if (!jobId && !matchedApiJob && allPortalJobs.length > 0) {
+        matchedApiJob = allPortalJobs[0];
       }
     } catch {
       // Fall through to HTML scraping if API unavailable

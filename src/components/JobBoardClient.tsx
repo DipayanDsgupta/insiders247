@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BadgeCheck,
   Briefcase,
   Building2,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Copy,
   Filter,
@@ -48,6 +50,8 @@ interface JobBoardClientProps {
   showHero?: boolean;
 }
 
+const MOBILE_PAGE_SIZE = 15;
+
 export function JobBoardClient({
   initialJobs,
   companies,
@@ -65,6 +69,16 @@ export function JobBoardClient({
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [aiMatcherOpen, setAiMatcherOpen] = useState(false);
+  const [mobilePage, setMobilePage] = useState(1);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 1023px)");
+    const syncViewport = () => setIsMobileViewport(mq.matches);
+    syncViewport();
+    mq.addEventListener("change", syncViewport);
+    return () => mq.removeEventListener("change", syncViewport);
+  }, []);
 
   const filteredJobs = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -95,6 +109,18 @@ export function JobBoardClient({
     return initialJobs[0]?.id ?? null;
   });
 
+  const totalMobilePages = Math.max(
+    1,
+    Math.ceil(filteredJobs.length / MOBILE_PAGE_SIZE)
+  );
+  const safeMobilePage = Math.min(mobilePage, totalMobilePages);
+
+  const visibleFeedJobs = useMemo(() => {
+    if (!isMobileViewport) return filteredJobs;
+    const start = (safeMobilePage - 1) * MOBILE_PAGE_SIZE;
+    return filteredJobs.slice(start, start + MOBILE_PAGE_SIZE);
+  }, [filteredJobs, isMobileViewport, safeMobilePage]);
+
   const activeJob = useMemo(() => {
     if (filteredJobs.length === 0) return null;
     return (
@@ -115,6 +141,22 @@ export function JobBoardClient({
     setWorkplace("All");
     setJobType("All");
     setCompanySlug("All");
+    setMobilePage(1);
+  }
+
+  function changeMobilePage(nextPage: number) {
+    const clamped = Math.min(totalMobilePages, Math.max(1, nextPage));
+    setMobilePage(clamped);
+    setMobileDetailOpen(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function openJobSelection(jobId: string) {
+    setSelectedJobId(jobId);
+    setMobileDetailOpen(true);
+    if (isMobileViewport) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   async function handleCopyJobLink(slug: string) {
@@ -390,24 +432,24 @@ export function JobBoardClient({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-start">
-          {/* Left Column: Scrollable Feed */}
-          <div className="lg:col-span-5 space-y-2.5 lg:max-h-[calc(100vh-180px)] lg:overflow-y-auto lg:pr-1 thin-scrollbar">
-            {filteredJobs.map((job) => {
+          {/* Left Column: Scrollable Feed on Desktop, 15/Page on Mobile */}
+          <div
+            className={`${
+              mobileDetailOpen ? "hidden lg:block" : "block"
+            } lg:col-span-5 space-y-2.5 lg:max-h-[calc(100vh-180px)] lg:overflow-y-auto lg:pr-1 thin-scrollbar`}
+          >
+            {visibleFeedJobs.map((job) => {
               const isSelected = activeJob?.id === job.id;
               return (
                 <div
                   key={job.id}
                   role="button"
                   tabIndex={0}
-                  onClick={() => {
-                    setSelectedJobId(job.id);
-                    setMobileDetailOpen(true);
-                  }}
+                  onClick={() => openJobSelection(job.id)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
-                      setSelectedJobId(job.id);
-                      setMobileDetailOpen(true);
+                      openJobSelection(job.id);
                     }
                   }}
                   className={`card-interactive w-full cursor-pointer rounded-xl border bg-white p-4 text-left ${
@@ -491,31 +533,65 @@ export function JobBoardClient({
                 </div>
               );
             })}
+
+            {/* Mobile Pagination (max 15 jobs per page) */}
+            {isMobileViewport && totalMobilePages > 1 && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2.5 text-xs lg:hidden">
+                <button
+                  type="button"
+                  disabled={safeMobilePage <= 1}
+                  onClick={() => changeMobilePage(safeMobilePage - 1)}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] px-3 py-1.5 font-semibold text-[#0f172a] hover:bg-[#f8fafc] disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span>Prev</span>
+                </button>
+                <div className="text-center font-medium text-[#475569]">
+                  Page <strong className="text-[#0f172a]">{safeMobilePage}</strong>{" "}
+                  of <strong className="text-[#0f172a]">{totalMobilePages}</strong>
+                  <span className="block text-[10px] text-[#64748b]">
+                    {(safeMobilePage - 1) * MOBILE_PAGE_SIZE + 1}–
+                    {Math.min(
+                      safeMobilePage * MOBILE_PAGE_SIZE,
+                      filteredJobs.length
+                    )}{" "}
+                    of {filteredJobs.length} roles
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={safeMobilePage >= totalMobilePages}
+                  onClick={() => changeMobilePage(safeMobilePage + 1)}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#4f46e5] bg-[#4f46e5] px-3 py-1.5 font-semibold text-white hover:bg-[#4338ca] disabled:opacity-40"
+                >
+                  <span>Next</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* Right Column: Sticky LinkedIn-style Job Detail Pane (Drawer on Mobile/Tablet) */}
+          {/* Right Column: Sticky LinkedIn-style Job Detail Pane (Inline Flow on Mobile, No Dead Space) */}
           {activeJob && (
             <div
               className={`${
-                mobileDetailOpen
-                  ? "fixed inset-0 z-50 overflow-y-auto bg-[#f8fafc] p-3 sm:p-5"
-                  : "hidden"
-              } lg:block lg:static lg:inset-auto lg:z-auto lg:bg-transparent lg:overflow-visible lg:p-0 lg:col-span-7 lg:sticky lg:top-[72px]`}
+                mobileDetailOpen ? "block" : "hidden"
+              } lg:block lg:col-span-7 lg:sticky lg:top-[72px]`}
             >
               {mobileDetailOpen && (
-                <div className="mb-3 flex items-center justify-between lg:hidden">
+                <div className="sticky top-14 z-30 mb-3 flex items-center justify-between rounded-xl border border-[#e2e8f0] bg-white/95 px-3 py-2 backdrop-blur-xs shadow-2xs lg:hidden">
                   <button
                     type="button"
                     onClick={() => setMobileDetailOpen(false)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#cbd5e1] bg-white px-4 py-1.5 text-xs font-semibold text-[#0f172a]"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#cbd5e1] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0f172a]"
                   >
-                    ← Back to Jobs
+                    ← Back to Jobs (Page {safeMobilePage})
                   </button>
                   <button
                     type="button"
                     onClick={() => setMobileDetailOpen(false)}
                     aria-label="Close job detail"
-                    className="rounded-full bg-white p-1.5 border border-[#cbd5e1] text-[#5e5e5e]"
+                    className="rounded-full bg-[#f8fafc] p-1.5 border border-[#cbd5e1] text-[#5e5e5e]"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -523,7 +599,7 @@ export function JobBoardClient({
               )}
               <div
                 key={activeJob.id}
-                className="animate-page-enter rounded-xl border border-[#e2e8f0] bg-white p-4 sm:p-6 shadow-2xs lg:max-h-[calc(100vh-92px)] lg:overflow-y-auto thin-scrollbar"
+                className="animate-page-enter rounded-xl border border-[#e2e8f0] bg-white p-4 sm:p-6 shadow-2xs lg:max-h-[calc(100vh-92px)] lg:overflow-y-auto thin-scrollbar break-words"
               >
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="flex items-start gap-3.5 min-w-0">
@@ -587,23 +663,24 @@ export function JobBoardClient({
                 </div>
 
                 {/* Primary CTAs */}
-                <div className="mt-5 flex flex-wrap items-center gap-2.5 border-b border-[#e2e8f0] pb-5">
+                <div className="mt-4 flex flex-wrap items-center gap-2 border-b border-[#e2e8f0] pb-4">
                   <ApplyJobButton
                     jobSlug={activeJob.slug}
                     jobTitle={activeJob.title}
                     companyName={activeJob.company.name}
+                    className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-[#4f46e5] px-6 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-[#4338ca] transition-colors"
                   />
 
                   <Link
                     href={`/jobs/${activeJob.slug}`}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#4f46e5] px-4 py-2 text-sm font-semibold text-[#4f46e5] hover:bg-[#eef2ff] transition-colors"
+                    className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-full border border-[#4f46e5] px-4 py-2 text-xs sm:text-sm font-semibold text-[#4f46e5] hover:bg-[#eef2ff] transition-colors"
                   >
                     Open Full Page
                   </Link>
 
                   <Link
                     href={`/companies/${activeJob.company.slug}`}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#cbd5e1] px-4 py-2 text-sm font-semibold text-[#333333] hover:bg-[#f8fafc] transition-colors"
+                    className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 rounded-full border border-[#cbd5e1] px-4 py-2 text-xs sm:text-sm font-semibold text-[#333333] hover:bg-[#f8fafc] transition-colors"
                   >
                     <Building2 className="h-4 w-4" />
                     Company Page
@@ -612,7 +689,7 @@ export function JobBoardClient({
                   <button
                     type="button"
                     onClick={() => handleCopyJobLink(activeJob.slug)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#cbd5e1] px-3.5 py-2 text-xs font-semibold text-[#5e5e5e] hover:bg-[#f8fafc] transition-colors ml-auto"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#cbd5e1] px-3.5 py-2 text-xs font-semibold text-[#5e5e5e] hover:bg-[#f8fafc] transition-colors sm:ml-auto"
                   >
                     {copiedSlug === activeJob.slug ? (
                       <>

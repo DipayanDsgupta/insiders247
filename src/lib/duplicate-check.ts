@@ -7,6 +7,14 @@ export function extractMercorListingId(input: string | null | undefined): string
   return match?.[1] ?? "";
 }
 
+export function extractMicro1JobId(input: string | null | undefined): string {
+  if (!input) return "";
+  const match = input.match(
+    /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i
+  );
+  return match?.[1]?.toLowerCase() ?? "";
+}
+
 export function normalizeTitleForDedup(title: string): string {
   return title
     .replace(/[\u200B-\u200D\uFEFF]/g, "")
@@ -24,6 +32,12 @@ export function normalizeCanonicalJobUrl(rawUrl: string): string {
     const mercorList = cleanPath.match(/\/jobs\/(list_[A-Za-z0-9_-]+)/);
     if (parsed.hostname.toLowerCase().endsWith("mercor.com") && mercorList?.[1]) {
       return `https://work.mercor.com/jobs/${mercorList[1]}`;
+    }
+
+    // Canonicalize micro1 post paths (/post/<uuid> or /jobs/<uuid>)
+    const micro1Uuid = extractMicro1JobId(cleanPath);
+    if (parsed.hostname.toLowerCase().endsWith("micro1.ai") && micro1Uuid) {
+      return `https://jobs.micro1.ai/post/${micro1Uuid}`;
     }
 
     // Strip tracking params so same job with different UTM tags still counts as same listing
@@ -71,6 +85,10 @@ export async function findDuplicatePublishedJob(params: {
     extractMercorListingId(externalId) ||
     extractMercorListingId(sourceUrl) ||
     extractMercorListingId(referralUrl);
+  const targetMicro1Id =
+    extractMicro1JobId(externalId) ||
+    extractMicro1JobId(sourceUrl) ||
+    extractMicro1JobId(referralUrl);
   const normalizedTitle = title ? normalizeTitleForDedup(title) : "";
 
   const match = candidates.find((job) => {
@@ -84,6 +102,16 @@ export async function findDuplicatePublishedJob(params: {
         extractMercorListingId(job.sourceUrl) ||
         extractMercorListingId(job.referralUrl);
       if (existingListId && existingListId === targetListId) {
+        return true;
+      }
+    }
+
+    if (targetMicro1Id) {
+      const existingMicro1Id =
+        extractMicro1JobId(job.externalId) ||
+        extractMicro1JobId(job.sourceUrl) ||
+        extractMicro1JobId(job.referralUrl);
+      if (existingMicro1Id && existingMicro1Id === targetMicro1Id) {
         return true;
       }
     }

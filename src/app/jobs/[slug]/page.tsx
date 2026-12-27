@@ -88,7 +88,7 @@ export default async function JobDetailPage({
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+    <div className="mx-auto max-w-6xl px-3 py-4 sm:px-6 sm:py-6">
       {/* Breadcrumb */}
       <div className="mb-4 flex items-center gap-2 text-xs text-[#5e5e5e]">
         <Link
@@ -109,9 +109,9 @@ export default async function JobDetailPage({
         <span className="truncate text-[#0f172a] font-medium">{job.title}</span>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12 items-start">
         {/* Main Job Card */}
-        <article className="lg:col-span-8 rounded-xl border border-[#e2e8f0] bg-white p-6 shadow-2xs">
+        <article className="lg:col-span-8 rounded-xl border border-[#e2e8f0] bg-white p-4 sm:p-6 shadow-2xs break-words">
           <div className="flex items-start gap-4">
             <Link href={`/companies/${job.company.slug}`}>
               <CompanyLogo

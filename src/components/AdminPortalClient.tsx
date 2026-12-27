@@ -1310,6 +1310,14 @@ export function AdminPortalClient({
                           <Sparkles className="h-3.5 w-3.5" />
                           <span>Mercor Bulk Sync Beta (.zip)</span>
                         </a>
+                        <a
+                          href="/api/admin/clipper-extension-micro1"
+                          download="insiders247-micro1-bulk-sync.zip"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#057642] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#046236] transition-colors"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                          <span>micro1 Infinite Sync (.zip)</span>
+                        </a>
                         <button
                           type="button"
                           onClick={() => setShowExtensionGuide((v) => !v)}
@@ -1362,12 +1370,16 @@ export function AdminPortalClient({
                   </li>
                   <li>
                     <strong>Single Clipper:</strong> Open any Mercor/micro1/partner job page → click <strong>Clip Current Job</strong>.<br />
-                    <strong>Bulk Sync (Beta):</strong> Open{" "}
+                    <strong>Mercor Bulk Sync (Beta):</strong> Open{" "}
                     <code className="rounded bg-[#f8fafc] px-1 py-0.5 text-[11px]">
                       work.mercor.com/explore
                     </code>{" "}
-                    while signed in → click <strong>Fetch All Visible Mercor Jobs</strong>. It grabs each job&apos;s exact{" "}
-                    <code className="rounded bg-[#f8fafc] px-1 py-0.5 text-[11px]">t.mercor.com</code> link + full metadata and skips duplicates automatically.
+                    while signed in → click <strong>Sync All Unpublished Mercor Jobs</strong>.<br />
+                    <strong>micro1 Infinite Sync:</strong> Open{" "}
+                    <code className="rounded bg-[#f8fafc] px-1 py-0.5 text-[11px]">
+                      refer.micro1.ai/opportunities
+                    </code>{" "}
+                    while signed in → click <strong>Sync All micro1 Opportunities</strong>. It auto-scrolls the feed and captures each role&apos;s modal referral link automatically.
                   </li>
                 </ol>
                 <div className="mt-3 flex flex-wrap items-center gap-2.5">
@@ -1386,6 +1398,14 @@ export function AdminPortalClient({
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     <span>Beta: Mercor Fetch-All Sync (.zip)</span>
+                  </a>
+                  <a
+                    href="/api/admin/clipper-extension-micro1"
+                    download="insiders247-micro1-bulk-sync.zip"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#057642] px-4 py-2 text-xs font-semibold text-white hover:bg-[#046236] transition-colors"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>micro1: Infinite-Scroll Sync (.zip)</span>
                   </a>
                 </div>
                 <p className="mt-2 text-[11px] text-[#5e5e5e]">
