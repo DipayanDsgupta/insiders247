@@ -404,7 +404,7 @@ export async function fetchMicro1ReferralJob(
   let ldDescription = "";
   let ldLocation = "";
   let ldSalary = "";
-  let ogImage = "https://www.google.com/s2/favicons?domain=micro1.ai&sz=128";
+  let ogImage = "https://refer.micro1.ai/icon.png";
 
   if (targetJobId) {
     try {
@@ -1332,11 +1332,11 @@ export function extractFromRawText(
     title,
     companyName: guessedCompany,
     companyWebsite: isMicro1 ? "https://www.micro1.ai" : origin,
-    companyLogoUrl: host
-      ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(
-          isMicro1 ? "micro1.ai" : host
-        )}&sz=128`
-      : "",
+    companyLogoUrl: isMicro1
+      ? "https://refer.micro1.ai/icon.png"
+      : host
+        ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`
+        : "",
     companyDescription: `${guessedCompany} offers remote, freelance, and contract opportunities.`,
     summary,
     description: body || title,

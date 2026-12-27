@@ -356,15 +356,19 @@ export async function POST(request: NextRequest) {
       },
     });
 
+    const bestLogoUrl =
+      enriched?.companyLogoUrl &&
+      !enriched.companyLogoUrl.includes("google.com/s2/favicons")
+        ? enriched.companyLogoUrl
+        : "https://refer.micro1.ai/icon.png";
+
     if (!company) {
       company = await prisma.company.create({
         data: {
           name: "micro1",
           slug: "micro1",
           website: "https://www.micro1.ai",
-          logoUrl:
-            enriched?.companyLogoUrl ||
-            "https://www.google.com/s2/favicons?domain=micro1.ai&sz=128",
+          logoUrl: bestLogoUrl,
           industry: "AI Talent & Engineering Platform",
           headquarters: "Remote / Global",
           description:
@@ -372,6 +376,14 @@ export async function POST(request: NextRequest) {
           referralInfo: cardReferReward || enriched?.referralReward || null,
           isVerified: true,
         },
+      });
+    } else if (
+      !company.logoUrl ||
+      company.logoUrl.includes("google.com/s2/favicons")
+    ) {
+      company = await prisma.company.update({
+        where: { id: company.id },
+        data: { logoUrl: bestLogoUrl },
       });
     }
 
