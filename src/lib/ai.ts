@@ -33,7 +33,7 @@ interface ResolvedAiConfig {
 
 const DEFAULT_MODELS: Record<Exclude<AiProviderName, "builtin">, string> = {
   anthropic: "claude-3-5-haiku-latest",
-  gemini: "gemini-2.0-flash",
+  gemini: "gemini-3.8-flash",
   groq: "llama-3.3-70b-versatile",
   openrouter: "meta-llama/llama-3.3-70b-instruct:free",
 };
@@ -189,6 +189,82 @@ function extractJsonObject(raw: string): unknown {
   }
 }
 
+async function discoverGeminiFlashModel(apiKey: string): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+      { signal: AbortSignal.timeout(8000) }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      models?: Array<{
+        name?: string;
+        supportedGenerationMethods?: string[];
+      }>;
+    };
+    const candidates = (data.models ?? [])
+      .filter((m) =>
+        m.supportedGenerationMethods?.includes("generateContent")
+      )
+      .map((m) => (m.name ?? "").replace(/^models\//, ""))
+      .filter((name) => name.startsWith("gemini-"));
+
+    const preferredFlash = candidates
+      .filter((n) => n.includes("flash") && !n.includes("lite") && !n.includes("tts") && !n.includes("image"))
+      .sort()
+      .reverse()[0];
+    return preferredFlash || candidates[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+async function callGeminiModel(
+  apiKey: string,
+  model: string,
+  systemPrompt: string,
+  userPrompt: string,
+  maxTokens: number
+): Promise<{ ok: boolean; status: number; text: string; errText: string }> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [{ text: systemPrompt }],
+      },
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: userPrompt }],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.3,
+        maxOutputTokens: Math.max(maxTokens, 600),
+        responseMimeType: "application/json",
+      },
+    }),
+    signal: AbortSignal.timeout(18000),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    return { ok: false, status: res.status, text: "", errText };
+  }
+  const data = (await res.json()) as {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+    }>;
+  };
+  const text =
+    data.candidates?.[0]?.content?.parts
+      ?.map((p) => p.text || "")
+      .join("")
+      .trim() || "";
+  return { ok: true, status: res.status, text, errText: "" };
+}
+
 async function callProviderRaw(
   cfg: ResolvedAiConfig,
   systemPrompt: string,
@@ -225,42 +301,37 @@ async function callProviderRaw(
   }
 
   if (cfg.provider === "gemini") {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemPrompt }],
-        },
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: userPrompt }],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.3,
-          maxOutputTokens: maxTokens,
-          responseMimeType: "application/json",
-        },
-      }),
-      signal: AbortSignal.timeout(18000),
-    });
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      throw new Error(`Gemini HTTP ${res.status}: ${errText.slice(0, 180)}`);
+    const attempt = await callGeminiModel(
+      cfg.apiKey,
+      cfg.model,
+      systemPrompt,
+      userPrompt,
+      maxTokens
+    );
+    if (attempt.ok) return attempt.text;
+
+    if (attempt.status === 404) {
+      const fallbackModel = await discoverGeminiFlashModel(cfg.apiKey);
+      if (fallbackModel && fallbackModel !== cfg.model) {
+        const retry = await callGeminiModel(
+          cfg.apiKey,
+          fallbackModel,
+          systemPrompt,
+          userPrompt,
+          maxTokens
+        );
+        if (retry.ok) {
+          cfg.model = fallbackModel;
+          return retry.text;
+        }
+        throw new Error(
+          `Gemini HTTP ${retry.status}: ${retry.errText.slice(0, 180)}`
+        );
+      }
     }
-    const data = (await res.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-    return (
-      data.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text || "")
-        .join("")
-        .trim() || ""
+
+    throw new Error(
+      `Gemini HTTP ${attempt.status}: ${attempt.errText.slice(0, 180)}`
     );
   }
 

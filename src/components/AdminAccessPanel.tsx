@@ -1007,7 +1007,7 @@ export function AdminAccessPanel() {
                     Get a 100% free API key (no credit card) from{" "}
                     <strong>Google AI Studio (aistudio.google.com)</strong>{" "}
                     and paste it below (`AIza...`). Uses{" "}
-                    <code>gemini-2.0-flash</code>.
+                    <code>gemini-3.8-flash</code> (with automatic model fallback).
                   </div>
                   <input
                     type="password"
