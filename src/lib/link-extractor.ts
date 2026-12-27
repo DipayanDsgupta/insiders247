@@ -552,6 +552,249 @@ export async function fetchMicro1ReferralJob(
   };
 }
 
+export function parseRenderedMicro1JobHtml(
+  rawHtml: string,
+  referralUrl: string
+): ExtractedJobDraft {
+  const $ = cheerio.load(rawHtml);
+  const jobLd = findJobPostingJsonLd($);
+
+  const uuidMatch = (referralUrl || rawHtml).match(
+    /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i
+  );
+  const jobUuid = uuidMatch?.[1]?.toLowerCase() ?? "";
+
+  const ogTitle = $('meta[property="og:title"]').attr("content")?.trim() || "";
+  const ogDesc =
+    $('meta[property="og:description"]').attr("content")?.trim() ||
+    $('meta[name="description"]').attr("content")?.trim() ||
+    "";
+  const ogImage = $('meta[property="og:image"]').attr("content")?.trim() || "";
+
+  // Clone and strip Apply sidebar, forms, buttons, and refer widgets
+  const root = $("main, article, body").first().clone();
+  root
+    .find("script, style, noscript, iframe, svg, form, input, textarea, select")
+    .remove();
+  root.find("aside, div, section").each((_i, el) => {
+    const txt = $(el).text().replace(/\s+/g, " ").trim();
+    if (
+      txt.length < 700 &&
+      (/^(?:Apply now|Enter your email address|Continue with Google|Refer and Earn)/i.test(
+        txt
+      ) ||
+        (/Continue with Google/i.test(txt) && /Continue with LinkedIn/i.test(txt)))
+    ) {
+      $(el).remove();
+    }
+  });
+
+  const h1Title = root.find("h1").first().text().replace(/\s+/g, " ").trim();
+  const h2Title = root.find("h2").first().text().replace(/\s+/g, " ").trim();
+  const title =
+    (typeof jobLd?.title === "string" && jobLd.title.trim()) ||
+    (h1Title && !/^micro1\.?$/i.test(h1Title) ? h1Title : "") ||
+    (h2Title &&
+    !/^(?:About micro1|About the opportunity|What you'll do|Required qualifications|Application process|Required Skills)/i.test(
+      h2Title
+    )
+      ? h2Title
+      : "") ||
+    ogTitle.split("|")[0]?.trim() ||
+    "micro1 Remote Opportunity";
+
+  // Extract explicit skill pills before flattening
+  const domSkills: string[] = [];
+  root.find("span, div, button, a").each((_i, el) => {
+    const node = $(el);
+    if (node.children().length > 0) return;
+    const cls = node.attr("class") || "";
+    const txt = node.text().replace(/\s+/g, " ").trim();
+    if (
+      txt &&
+      txt.length >= 2 &&
+      txt.length <= 60 &&
+      (/rounded|badge|pill|chip|skill/i.test(cls) ||
+        node.closest('[class*="skill" i]').length > 0) &&
+      !/^(\+\d+|pay|apply|continue|new|high demand|refer and earn|terms|privacy policy|faqs?|micro1\.?)$/i.test(
+        txt
+      ) &&
+      !/^\$|\bhour\b|\byear\b/i.test(txt)
+    ) {
+      if (!domSkills.includes(txt)) domSkills.push(txt);
+    }
+  });
+
+  // Walk headings, paragraphs, list items, and leaf divs so React <div> rows are preserved
+  const rawDomBlocks: string[] = [];
+  root.find("h1, h2, h3, h4, p, li, div").each((_i, el) => {
+    const tag = el.tagName?.toLowerCase();
+    const node = $(el);
+    if (
+      tag === "div" &&
+      node.children("h1, h2, h3, h4, p, ul, ol, li, div, section, article, aside")
+        .length > 0
+    ) {
+      return;
+    }
+    const text = node.text().replace(/\s+/g, " ").trim();
+    if (!text) return;
+    if (tag === "h2" || tag === "h3" || tag === "h4") {
+      rawDomBlocks.push(`### ${text}`);
+    } else if (tag === "li") {
+      rawDomBlocks.push(`- ${text}`);
+    } else {
+      rawDomBlocks.push(text);
+    }
+  });
+  let extractedMd = rawDomBlocks.join("\n").slice(0, 6000);
+
+  // Clean micro1 page chrome / Apply sidebar lines & promote section headings
+  const MICRO1_HEADINGS = new Set([
+    "about micro1",
+    "about the opportunity",
+    "what you'll do",
+    "what you’ll do",
+    "required qualifications",
+    "qualifications",
+    "preferred qualifications",
+    "responsibilities",
+    "key responsibilities",
+    "application process",
+    "required skills",
+    "role details",
+  ]);
+  const MICRO1_NOISE_RE =
+    /^(?:micro1\.?|Apply now|Email|Enter your email address|By clicking any of the "Continue"|Continue|or|Continue with Google|Continue with LinkedIn|Have any questions\?\s*See FAQs?|FAQs?|Refer and Earn\s*\$?[\d,]*|Share your referral link|Terms|Privacy Policy)$/i;
+
+  const domSkillsLower = new Set(domSkills.map((s) => s.toLowerCase()));
+  const cleanedLines: string[] = [];
+  let seenTitleOnce = false;
+  let insideRequiredSkillsHeader = false;
+  for (const rawLine of extractedMd.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line) {
+      if (cleanedLines.length > 0 && cleanedLines[cleanedLines.length - 1] !== "") {
+        cleanedLines.push("");
+      }
+      continue;
+    }
+    if (MICRO1_NOISE_RE.test(line)) continue;
+    if (/^By clicking any of the/i.test(line)) continue;
+    if (!seenTitleOnce && line.toLowerCase() === title.toLowerCase()) {
+      seenTitleOnce = true;
+      continue;
+    }
+    const bare = line.replace(/^#{1,4}\s+/, "").replace(/:$/, "").trim();
+    if (MICRO1_HEADINGS.has(bare.toLowerCase())) {
+      if (bare.toLowerCase() === "required skills") {
+        insideRequiredSkillsHeader = true;
+        continue;
+      }
+      insideRequiredSkillsHeader = false;
+      cleanedLines.push(`### ${bare}`);
+      continue;
+    }
+    if (insideRequiredSkillsHeader && domSkillsLower.has(line.toLowerCase())) {
+      continue;
+    }
+    insideRequiredSkillsHeader = false;
+
+    // Bold key-value rows like Role type:, Location:, Commitment:, Duration:, Compensation:
+    const kv = line.match(
+      /^(Role type|Location|Commitment|Duration|Compensation|Openings)\s*:\s*(.+)$/i
+    );
+    if (kv) {
+      cleanedLines.push(`- **${kv[1]}:** ${kv[2].trim()}`);
+      continue;
+    }
+    cleanedLines.push(line);
+  }
+  extractedMd = cleanedLines.join("\n").trim();
+
+  const fullText = root.text().replace(/\s+/g, " ").trim() + "\n" + extractedMd;
+  const locMatch = extractedMd.match(/\*\*Location:\*\*\s*([^\n]+)/i);
+  const roleTypeMatch = extractedMd.match(/\*\*Role type:\*\*\s*([^\n]+)/i);
+  const commitmentMatch = extractedMd.match(/\*\*Commitment:\*\*\s*([^\n]+)/i);
+  const compMatch =
+    extractedMd.match(/\*\*Compensation:\*\*\s*([^\n]+)/i)?.[1]?.trim() ||
+    extractCompensation(`${title}\n${extractedMd}`) ||
+    formatJsonLdSalary(jobLd?.baseSalary);
+
+  const opportunityMatch = extractedMd.match(
+    /###\s*About the opportunity\s+([\s\S]+?)(?:\n###|\n-\s+\*\*|$)/i
+  );
+  const opportunityIntro = opportunityMatch?.[1]
+    ?.replace(/\s+/g, " ")
+    .trim();
+
+  const summarySource =
+    opportunityIntro ||
+    (ogDesc && !/^Required Skills:/i.test(ogDesc) ? ogDesc : "") ||
+    extractedMd.replace(/###\s+/g, "").split("\n").find((l) => l.length > 40) ||
+    `Remote ${title} role at micro1.`;
+
+  const combinedForInference = `${title}\n${extractedMd}`;
+  const locationText =
+    locMatch?.[1]?.trim() ||
+    (jobLd?.jobLocationType === "TELECOMMUTE"
+      ? "Global Remote"
+      : /united states only|us only/i.test(fullText)
+        ? "Remote, United States only"
+        : "Worldwide (Remote)");
+
+  const jobTypeSignal = `${roleTypeMatch?.[1] || ""} ${commitmentMatch?.[1] || ""} ${combinedForInference}`;
+  const jobType = /part-time/i.test(jobTypeSignal)
+    ? "Part-Time"
+    : /contractor|1099|freelance/i.test(jobTypeSignal)
+      ? "Contract"
+      : /full-time/i.test(jobTypeSignal)
+        ? "Full-Time"
+        : inferJobType(jobTypeSignal);
+
+  const mergedSkills =
+    domSkills.length > 0
+      ? Array.from(new Set([...domSkills, ...extractSkills(combinedForInference)])).slice(
+          0,
+          12
+        )
+      : extractSkills(combinedForInference);
+
+  const logoUrl =
+    ogImage && !ogImage.includes("google.com/s2/favicons")
+      ? ogImage
+      : "https://refer.micro1.ai/icon.png";
+
+  return {
+    referralUrl,
+    sourceUrl: jobUuid ? `https://jobs.micro1.ai/post/${jobUuid}` : referralUrl,
+    externalId: jobUuid ? `micro1:${jobUuid}` : undefined,
+    sourcePlatform: "micro1 Referral",
+    title,
+    companyName: "micro1",
+    companyWebsite: "https://www.micro1.ai",
+    companyLogoUrl: logoUrl,
+    companyDescription:
+      "micro1 connects vetted software engineers, researchers, and domain specialists with frontier AI training and engineering contracts globally.",
+    summary: summarySource.slice(0, 240),
+    description:
+      extractedMd ||
+      `### Role Overview\nApply for **${title}** at **micro1** using the verified application link.`,
+    category: inferCategory(combinedForInference, title),
+    jobType,
+    workplaceType: /remote/i.test(locationText)
+      ? "Remote"
+      : inferWorkplace(combinedForInference),
+    location: locationText,
+    languages: "English",
+    compensation: compMatch || "",
+    referralReward: "micro1 referral link active",
+    skills: mergedSkills,
+    fetchStatus: "success",
+    fetchMessage: "Extracted full micro1 job details from rendered job page.",
+  };
+}
+
 function extractMercorRscHints(html: string): {
   title?: string;
   description?: string;
@@ -1229,10 +1472,17 @@ export function extractFromRawText(
     /Posted by Mercor|work\.mercor\.com|t\.mercor\.com|"listingId"\s*:\s*"list_|Earn up to \$?\d[\d,]* by referring|Application and Onboarding Process/i.test(
       rawText
     );
+  const looksLikeMicro1 =
+    /micro1\.ai/i.test(cleanUrl) ||
+    (/jobs\.micro1\.ai|About micro1/i.test(rawText) &&
+      /About the opportunity|What you'll do|Required qualifications/i.test(rawText));
 
   if (isHtmlInput) {
     if (looksLikeMercor) {
       return parseMercorHtmlDocument(rawText, cleanUrl);
+    }
+    if (looksLikeMicro1) {
+      return parseRenderedMicro1JobHtml(rawText, cleanUrl);
     }
 
     const $ = cheerio.load(rawText);

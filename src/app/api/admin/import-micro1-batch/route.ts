@@ -14,6 +14,7 @@ import {
   inferJobType,
   inferWorkplace,
   isSafePublicUrl,
+  parseRenderedMicro1JobHtml,
 } from "@/lib/link-extractor";
 import { prisma } from "@/lib/prisma";
 import {
@@ -57,6 +58,8 @@ export async function POST(request: NextRequest) {
       mode?: "preflight" | "import" | "reopen" | "reconcile";
       jobId?: string;
       referralUrl?: string;
+      rawHtml?: string;
+      allowUpdateIfSparse?: boolean;
       title?: string;
       pay?: string;
       skills?: string[];
@@ -84,6 +87,7 @@ export async function POST(request: NextRequest) {
           referralUrl: true,
           sourceUrl: true,
           title: true,
+          description: true,
           isActive: true,
         },
       });
@@ -93,16 +97,27 @@ export async function POST(request: NextRequest) {
       const activeTitles = new Set<string>();
       const inactiveJobIds = new Set<string>();
       const allKnownJobIds = new Set<string>();
+      const sparseJobIds = new Set<string>();
+      const sparseTitles = new Set<string>();
 
       for (const j of micro1Jobs) {
         const uuid =
           extractMicro1JobId(j.externalId) ||
           extractMicro1JobId(j.sourceUrl) ||
           extractMicro1JobId(j.referralUrl);
+        const isSparse =
+          !j.description ||
+          j.description.length < 550 ||
+          (!/about the opportunity|what you'll do|required qualifications/i.test(
+            j.description
+          ) &&
+            /### Role Overview\s+Required Skills:/i.test(j.description));
+
         if (uuid) {
           allKnownJobIds.add(uuid);
           if (j.isActive) {
             activeJobIds.add(uuid);
+            if (isSparse) sparseJobIds.add(uuid);
           } else {
             inactiveJobIds.add(uuid);
           }
@@ -114,7 +129,9 @@ export async function POST(request: NextRequest) {
           if (j.sourceUrl) {
             activeUrls.add(normalizeCanonicalJobUrl(j.sourceUrl));
           }
-          activeTitles.add(normalizeTitleForDedup(j.title));
+          const normTitle = normalizeTitleForDedup(j.title);
+          activeTitles.add(normTitle);
+          if (isSparse) sparseTitles.add(normTitle);
         }
       }
 
@@ -125,6 +142,8 @@ export async function POST(request: NextRequest) {
         existingTitles: Array.from(activeTitles),
         inactiveJobIds: Array.from(inactiveJobIds),
         allKnownJobIds: Array.from(allKnownJobIds),
+        sparseJobIds: Array.from(sparseJobIds),
+        sparseTitles: Array.from(sparseTitles),
       });
     }
 
@@ -291,12 +310,35 @@ export async function POST(request: NextRequest) {
           )
       : [];
 
-    // Enrich full description & structured metadata from micro1 API / job post page
+    // Prefer rendered tab HTML from extension; fall back to server fetch
+    const rawHtml =
+      typeof body.rawHtml === "string" ? body.rawHtml.slice(0, 1_500_000) : "";
+
     let enriched: Awaited<ReturnType<typeof fetchMicro1ReferralJob>> = null;
-    try {
-      enriched = await fetchMicro1ReferralJob(referralUrl);
-    } catch {
-      enriched = null;
+    if (rawHtml && rawHtml.length > 250) {
+      try {
+        enriched = parseRenderedMicro1JobHtml(rawHtml, referralUrl);
+      } catch {
+        enriched = null;
+      }
+    }
+
+    if (
+      !enriched ||
+      !enriched.description ||
+      enriched.description.length < 240
+    ) {
+      try {
+        const apiEnriched = await fetchMicro1ReferralJob(referralUrl);
+        if (
+          apiEnriched &&
+          (!enriched || apiEnriched.description.length > enriched.description.length)
+        ) {
+          enriched = apiEnriched;
+        }
+      } catch {
+        // keep whatever enriched has
+      }
     }
 
     const finalTitle =
@@ -397,6 +439,51 @@ export async function POST(request: NextRequest) {
     });
 
     if (duplicate) {
+      const existingIsSparse =
+        !duplicate.description ||
+        duplicate.description.length < 550 ||
+        (!/about the opportunity|what you'll do|required qualifications/i.test(
+          duplicate.description
+        ) &&
+          /### Role Overview\s+Required Skills:/i.test(duplicate.description));
+
+      if (
+        body.allowUpdateIfSparse &&
+        existingIsSparse &&
+        finalDescription.length > duplicate.description.length
+      ) {
+        const upgraded = await prisma.job.update({
+          where: { id: duplicate.id },
+          data: {
+            referralUrl,
+            sourceUrl: sourceUrl || duplicate.sourceUrl,
+            externalId: externalId || duplicate.externalId,
+            summary: finalSummary.slice(0, 240),
+            description: finalDescription,
+            location: enriched?.location || duplicate.location,
+            jobType: enriched?.jobType || duplicate.jobType,
+            workplaceType: enriched?.workplaceType || duplicate.workplaceType,
+            compensation: finalComp || duplicate.compensation,
+            skillsJson: serializeSkills(mergedSkills),
+          },
+          include: { company: true },
+        });
+        return NextResponse.json({
+          status: "updated",
+          job: {
+            ...upgraded,
+            company: {
+              ...upgraded.company,
+              lastSyncedAt: upgraded.company.lastSyncedAt
+                ? upgraded.company.lastSyncedAt.toISOString()
+                : null,
+            },
+            createdAt: upgraded.createdAt.toISOString(),
+            updatedAt: upgraded.updatedAt.toISOString(),
+          },
+        });
+      }
+
       return NextResponse.json({
         status: "duplicate",
         duplicateJob: duplicate,

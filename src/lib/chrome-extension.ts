@@ -1578,13 +1578,15 @@ function renderState(state) {
       const badge =
         r.status === "created"
           ? "ADDED"
-          : r.status === "reopened"
-            ? "REOPENED"
-            : r.status === "archived"
-              ? "ARCHIVED OFF"
-              : r.status === "duplicate"
-                ? "SKIPPED"
-                : "FAILED";
+          : r.status === "updated"
+            ? "UPGRADED"
+            : r.status === "reopened"
+              ? "REOPENED"
+              : r.status === "archived"
+                ? "ARCHIVED OFF"
+                : r.status === "duplicate"
+                  ? "SKIPPED"
+                  : "FAILED";
       titleEl.textContent = "[" + badge + "] " + (r.title || r.listId || "Role");
       const urlEl = document.createElement("div");
       urlEl.className = "log-url";
@@ -1811,9 +1813,9 @@ export function buildMicro1ExtensionZip(defaultPortalUrl: string): Buffer {
     {
       manifest_version: 3,
       name: "Insiders247 micro1 Opportunities Sync",
-      version: "1.0.0",
+      version: "1.1.0",
       description:
-        "Infinite-scroll scraper for refer.micro1.ai/opportunities — extracts each job's Share Referral modal link, skips duplicates, and publishes to Insiders247.",
+        "Infinite-scroll scraper for refer.micro1.ai/opportunities — captures each role's referral modal URL, opens the full job page in a background tab for complete metadata, and skips duplicates.",
       icons: {
         "128": "icon128.png",
       },
@@ -1884,6 +1886,28 @@ function normalizeTitleClient(t) {
     .replace(/\\s+/g, " ")
     .trim()
     .toLowerCase();
+}
+
+function waitForTabComplete(tabId, timeoutMs = 12000) {
+  return new Promise((resolve) => {
+    chrome.tabs.get(tabId, (tab) => {
+      if (!tab || tab.status === "complete") {
+        resolve();
+        return;
+      }
+      const listener = (updatedId, info) => {
+        if (updatedId === tabId && info.status === "complete") {
+          chrome.tabs.onUpdated.removeListener(listener);
+          resolve();
+        }
+      };
+      chrome.tabs.onUpdated.addListener(listener);
+      setTimeout(() => {
+        chrome.tabs.onUpdated.removeListener(listener);
+        resolve();
+      }, timeoutMs);
+    });
+  });
 }
 
 function extractMicro1UuidClient(str) {
@@ -2047,6 +2071,49 @@ async function clickCardAndCaptureReferralLinkInTab(cardIndex) {
   return { referralUrl: capturedUrl };
 }
 
+async function captureRenderedMicro1JobInWorkerTab(expectedTitle) {
+  const cleanExpected = String(expectedTitle || "").replace(/\\s+/g, " ").trim().toLowerCase();
+  const start = Date.now();
+  while (Date.now() - start < 8500) {
+    const bodyText = document.body ? document.body.innerText || "" : "";
+    const hasRichSections =
+      /About the opportunity|What you'll do|What you’ll do|Required qualifications|Application process/i.test(bodyText) &&
+      /Role type|Location|Compensation/i.test(bodyText);
+    const h1 = document.querySelector("h1");
+    const h1Text = h1 ? h1.textContent.replace(/\\s+/g, " ").trim().toLowerCase() : "";
+    const titleMatches = !cleanExpected || !h1Text || h1Text.includes(cleanExpected.slice(0, 12)) || cleanExpected.includes(h1Text.slice(0, 12));
+    if (hasRichSections && titleMatches) {
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+
+  // Allow any last bullet points to settle
+  await new Promise((r) => setTimeout(r, 200));
+
+  const metaEls = Array.from(
+    document.querySelectorAll('title, meta[name="description"], meta[property^="og:"], link[rel="canonical"]')
+  ).map((el) => el.outerHTML);
+
+  const ldScripts = Array.from(
+    document.querySelectorAll('script[type="application/ld+json"]')
+  ).map((el) => el.outerHTML);
+
+  const mainEl = document.querySelector("main, article, [role='main']") || document.body;
+  const clone = mainEl ? mainEl.cloneNode(true) : null;
+  if (clone && clone.querySelectorAll) {
+    clone.querySelectorAll("script, style, noscript, iframe, svg, form, input, textarea").forEach((n) => n.remove());
+    clone.querySelectorAll("aside, div, section").forEach((el) => {
+      const txt = (el.textContent || "").replace(/\\s+/g, " ").trim();
+      if (txt.length < 700 && (/^(?:Apply now|Enter your email address|Continue with Google|Refer and Earn)/i.test(txt) || (/Continue with Google/i.test(txt) && /Continue with LinkedIn/i.test(txt)))) {
+        el.remove();
+      }
+    });
+  }
+
+  return "<!DOCTYPE html><html><head>" + metaEls.join("") + "</head><body>" + (clone ? clone.innerHTML : "") + ldScripts.join("") + "</body></html>";
+}
+
 async function runMicro1Sync(payload) {
   const { portalOrigin, tabId, isActive, autoScroll, fullSweepArchive } = payload;
 
@@ -2085,6 +2152,8 @@ async function runMicro1Sync(payload) {
   const activeUrls = new Set(pre.existingUrls || []);
   const activeTitles = new Set(pre.existingTitles || []);
   const inactiveJobIds = new Set(pre.inactiveJobIds || []);
+  const sparseJobIds = new Set(pre.sparseJobIds || []);
+  const sparseTitles = new Set(pre.sparseTitles || []);
 
   // Phase 1: Infinite-scroll loader
   let scrollReachedBottom = !autoScroll;
@@ -2141,7 +2210,10 @@ async function runMicro1Sync(payload) {
 
   const cardsToVisit = fullSweepArchive
     ? allCards
-    : allCards.filter((c) => !activeTitles.has(normalizeTitleClient(c.title)));
+    : allCards.filter((c) => {
+        const norm = normalizeTitleClient(c.title);
+        return !activeTitles.has(norm) || sparseTitles.has(norm);
+      });
 
   const fastSkipped = allCards.length - cardsToVisit.length;
   await setState({
@@ -2150,143 +2222,195 @@ async function runMicro1Sync(payload) {
     skipped: fastSkipped,
     message:
       cardsToVisit.length === 0
-        ? "All " + allCards.length + " micro1 roles are already published!"
-        : "Found " + allCards.length + " roles (" + fastSkipped + " already active, syncing " + cardsToVisit.length + ")...",
+        ? "All " + allCards.length + " micro1 roles already have full details!"
+        : "Found " + allCards.length + " roles (" + fastSkipped + " complete, syncing/upgrading " + cardsToVisit.length + ")...",
   });
 
   const seenJobIds = [];
   const recentResults = [];
   let created = 0;
+  let updatedCount = 0;
   let reopened = 0;
   let skipped = fastSkipped;
   let failed = 0;
 
-  for (let i = 0; i < cardsToVisit.length; i += 1) {
-    const curState = await getState();
-    if (curState.stopRequested) {
-      await setState({
-        running: false,
-        message: "Stopped after " + i + "/" + cardsToVisit.length + " cards. Added " + created + ".",
-      });
-      return;
+  let workerTab = null;
+  try {
+    if (cardsToVisit.length > 0) {
+      workerTab = await chrome.tabs.create({ url: "about:blank", active: false });
     }
 
-    const card = cardsToVisit[i];
-    await setState({
-      processed: i + 1,
-      currentTitle: card.title,
-      message: "Capturing referral link (" + (i + 1) + "/" + cardsToVisit.length + "): " + card.title,
-    });
-
-    const [{ result: modalRes }] = await chrome.scripting.executeScript({
-      target: { tabId },
-      args: [card.cardIndex],
-      func: clickCardAndCaptureReferralLinkInTab,
-    });
-
-    if (!modalRes || !modalRes.referralUrl) {
-      failed += 1;
-      recentResults.push({
-        title: card.title,
-        status: "error",
-        referralUrl: (modalRes && modalRes.error) || "Modal capture failed",
-      });
-      await setState({ failed, recentResults: recentResults.slice(-20) });
-      continue;
-    }
-
-    const referralUrl = modalRes.referralUrl;
-    const jobId = extractMicro1UuidClient(referralUrl);
-    if (jobId) seenJobIds.push(jobId);
-
-    // Handle active duplicate
-    if (jobId && activeJobIds.has(jobId)) {
-      skipped += 1;
-      recentResults.push({ title: card.title, status: "duplicate", referralUrl });
-      await setState({ skipped, recentResults: recentResults.slice(-20) });
-      continue;
-    }
-
-    // Handle returning archived job
-    if (jobId && inactiveJobIds.has(jobId)) {
-      try {
-        const reopenRes = await fetch(portalOrigin + "/api/admin/import-micro1-batch", {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "reopen", jobId }),
+    for (let i = 0; i < cardsToVisit.length; i += 1) {
+      const curState = await getState();
+      if (curState.stopRequested) {
+        await setState({
+          running: false,
+          message: "Stopped after " + i + "/" + cardsToVisit.length + " cards. Added " + created + ", upgraded " + updatedCount + ".",
         });
-        const reopenData = await reopenRes.json().catch(() => ({}));
-        if (reopenRes.ok && reopenData.status === "reopened") {
-          reopened += 1;
-          inactiveJobIds.delete(jobId);
-          activeJobIds.add(jobId);
-          recentResults.push({ title: card.title, status: "reopened", referralUrl });
-          await setState({ reopened, recentResults: recentResults.slice(-20) });
-          continue;
-        }
-      } catch {
-        // fall through to import
+        return;
       }
-    }
 
-    try {
-      const impRes = await fetch(portalOrigin + "/api/admin/import-micro1-batch", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "import",
-          jobId,
-          referralUrl,
-          title: card.title,
-          pay: card.pay,
-          skills: card.skills,
-          openings: card.openings,
-          postedText: card.postedText,
-          referReward: card.referReward,
-          isActive,
-        }),
+      const card = cardsToVisit[i];
+      await setState({
+        processed: i + 1,
+        currentTitle: card.title,
+        message: "Capturing referral link (" + (i + 1) + "/" + cardsToVisit.length + "): " + card.title,
       });
-      const impData = await impRes.json().catch(() => ({}));
-      if (impRes.ok && impData.status === "created") {
-        created += 1;
-        if (jobId) activeJobIds.add(jobId);
-        activeUrls.add(referralUrl);
-        activeTitles.add(normalizeTitleClient(card.title));
-        recentResults.push({
-          title: (impData.job && impData.job.title) || card.title,
-          status: "created",
-          referralUrl: (impData.job && impData.job.referralUrl) || referralUrl,
-        });
-      } else if (impRes.ok && impData.status === "duplicate") {
-        skipped += 1;
-        recentResults.push({ title: card.title, status: "duplicate", referralUrl });
-      } else {
+
+      const [{ result: modalRes }] = await chrome.scripting.executeScript({
+        target: { tabId },
+        args: [card.cardIndex],
+        func: clickCardAndCaptureReferralLinkInTab,
+      });
+
+      if (!modalRes || !modalRes.referralUrl) {
         failed += 1;
         recentResults.push({
           title: card.title,
           status: "error",
-          referralUrl: impData.error || "Import failed",
+          referralUrl: (modalRes && modalRes.error) || "Modal capture failed",
+        });
+        await setState({ failed, recentResults: recentResults.slice(-20) });
+        continue;
+      }
+
+      const referralUrl = modalRes.referralUrl;
+      const jobId = extractMicro1UuidClient(referralUrl);
+      if (jobId) seenJobIds.push(jobId);
+
+      const isSparseById = Boolean(jobId && sparseJobIds.has(jobId));
+      const isSparseByTitle = sparseTitles.has(normalizeTitleClient(card.title));
+      const needsUpgrade = isSparseById || isSparseByTitle;
+
+      // Skip already-active complete roles unless they need full-description upgrade
+      if (jobId && activeJobIds.has(jobId) && !needsUpgrade) {
+        skipped += 1;
+        recentResults.push({ title: card.title, status: "duplicate", referralUrl });
+        await setState({ skipped, recentResults: recentResults.slice(-20) });
+        continue;
+      }
+
+      // Handle returning archived job (still open full tab if we want complete details!)
+      if (jobId && inactiveJobIds.has(jobId)) {
+        try {
+          const reopenRes = await fetch(portalOrigin + "/api/admin/import-micro1-batch", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mode: "reopen", jobId }),
+          });
+          const reopenData = await reopenRes.json().catch(() => ({}));
+          if (reopenRes.ok && reopenData.status === "reopened") {
+            reopened += 1;
+            inactiveJobIds.delete(jobId);
+            activeJobIds.add(jobId);
+            recentResults.push({ title: card.title, status: "reopened", referralUrl });
+            await setState({ reopened, recentResults: recentResults.slice(-20) });
+            continue;
+          }
+        } catch {
+          // fall through to import
+        }
+      }
+
+      // Open referralUrl in hidden worker tab to scrape FULL rendered micro1 job page
+      let renderedHtml = "";
+      if (workerTab && workerTab.id) {
+        try {
+          await setState({
+            message: "Opening referral tab for full job details (" + (i + 1) + "/" + cardsToVisit.length + "): " + card.title,
+          });
+          await chrome.tabs.update(workerTab.id, { url: referralUrl });
+          await waitForTabComplete(workerTab.id, 12000);
+          const [{ result: snapHtml }] = await chrome.scripting.executeScript({
+            target: { tabId: workerTab.id },
+            args: [card.title],
+            func: captureRenderedMicro1JobInWorkerTab,
+          });
+          if (snapHtml && typeof snapHtml === "string") {
+            renderedHtml = snapHtml;
+          }
+        } catch {
+          renderedHtml = "";
+        }
+      }
+
+      try {
+        const impRes = await fetch(portalOrigin + "/api/admin/import-micro1-batch", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: "import",
+            allowUpdateIfSparse: true,
+            jobId,
+            referralUrl,
+            rawHtml: renderedHtml,
+            title: card.title,
+            pay: card.pay,
+            skills: card.skills,
+            openings: card.openings,
+            postedText: card.postedText,
+            referReward: card.referReward,
+            isActive,
+          }),
+        });
+        const impData = await impRes.json().catch(() => ({}));
+        if (impRes.ok && impData.status === "created") {
+          created += 1;
+          if (jobId) activeJobIds.add(jobId);
+          activeUrls.add(referralUrl);
+          activeTitles.add(normalizeTitleClient(card.title));
+          recentResults.push({
+            title: (impData.job && impData.job.title) || card.title,
+            status: "created",
+            referralUrl: (impData.job && impData.job.referralUrl) || referralUrl,
+          });
+        } else if (impRes.ok && impData.status === "updated") {
+          updatedCount += 1;
+          if (jobId) {
+            sparseJobIds.delete(jobId);
+            activeJobIds.add(jobId);
+          }
+          sparseTitles.delete(normalizeTitleClient(card.title));
+          recentResults.push({
+            title: (impData.job && impData.job.title) || card.title,
+            status: "updated",
+            referralUrl: (impData.job && impData.job.referralUrl) || referralUrl,
+          });
+        } else if (impRes.ok && impData.status === "duplicate") {
+          skipped += 1;
+          recentResults.push({ title: card.title, status: "duplicate", referralUrl });
+        } else {
+          failed += 1;
+          recentResults.push({
+            title: card.title,
+            status: "error",
+            referralUrl: impData.error || "Import failed",
+          });
+        }
+      } catch (err) {
+        failed += 1;
+        recentResults.push({
+          title: card.title,
+          status: "error",
+          referralUrl: err instanceof Error ? err.message : "Network error",
         });
       }
-    } catch (err) {
-      failed += 1;
-      recentResults.push({
-        title: card.title,
-        status: "error",
-        referralUrl: err instanceof Error ? err.message : "Network error",
-      });
-    }
 
-    await setState({
-      created,
-      reopened,
-      skipped,
-      failed,
-      recentResults: recentResults.slice(-20),
-    });
-    await sleep(160);
+      await setState({
+        created: created + updatedCount,
+        reopened,
+        skipped,
+        failed,
+        recentResults: recentResults.slice(-20),
+      });
+      await sleep(140);
+    }
+  } finally {
+    if (workerTab && workerTab.id) {
+      chrome.tabs.remove(workerTab.id).catch(() => {});
+    }
   }
 
   let archived = 0;
@@ -2332,9 +2456,9 @@ async function runMicro1Sync(payload) {
       allCards.length +
       " micro1 roles: +" +
       created +
-      " added (" +
-      (isActive ? "Active" : "Drafts") +
-      "), " +
+      " new, " +
+      updatedCount +
+      " upgraded with full details, " +
       reopened +
       " reopened, " +
       archived +
@@ -2400,6 +2524,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     .log { margin-top: 8px; max-height: 135px; overflow-y: auto; border-top: 1px solid #e2e8f0; padding-top: 6px; display: flex; flex-direction: column; gap: 4px; }
     .log-row { font-size: 10px; padding: 4px 6px; border-radius: 6px; background: #f8fafc; }
     .log-row.created { background: #ecfdf5; border-left: 3px solid #059669; }
+    .log-row.updated { background: #eff6ff; border-left: 3px solid #2563eb; }
     .log-row.reopened { background: #eff6ff; border-left: 3px solid #2563eb; }
     .log-row.archived { background: #fef3c7; border-left: 3px solid #d97706; }
     .log-row.duplicate { background: #eef2ff; border-left: 3px solid #4f46e5; }
@@ -2412,7 +2537,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   <div class="head">
     <div class="badge">m1</div>
     <div>
-      <div class="title">micro1 Infinite Sync <span class="tag">v1.0</span></div>
+      <div class="title">micro1 Infinite Sync <span class="tag">v1.1</span></div>
       <div class="sub">Run on refer.micro1.ai/opportunities</div>
     </div>
   </div>
@@ -2496,13 +2621,15 @@ function renderState(state) {
       const badge =
         r.status === "created"
           ? "ADDED"
-          : r.status === "reopened"
-            ? "REOPENED"
-            : r.status === "archived"
-              ? "ARCHIVED OFF"
-              : r.status === "duplicate"
-                ? "SKIPPED"
-                : "FAILED";
+          : r.status === "updated"
+            ? "UPGRADED"
+            : r.status === "reopened"
+              ? "REOPENED"
+              : r.status === "archived"
+                ? "ARCHIVED OFF"
+                : r.status === "duplicate"
+                  ? "SKIPPED"
+                  : "FAILED";
       titleEl.textContent = "[" + badge + "] " + (r.title || "Role");
       const urlEl = document.createElement("div");
       urlEl.className = "log-url";
