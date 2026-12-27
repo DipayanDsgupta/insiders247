@@ -216,6 +216,7 @@ export async function sendSecurityEmail(
           },
           body: JSON.stringify({
             from: cfg.emailFrom,
+            reply_to: SUPPORT_EMAIL,
             to: [input.to],
             subject: input.subject,
             text: input.text,
@@ -250,6 +251,7 @@ export async function sendSecurityEmail(
           },
           body: JSON.stringify({
             sender: { name: senderName, email: senderEmail },
+            replyTo: { name: "Insiders247 Support", email: SUPPORT_EMAIL },
             to: [{ email: input.to }],
             subject: input.subject,
             textContent: input.text,
@@ -285,6 +287,7 @@ export async function sendSecurityEmail(
         });
         await transporter.sendMail({
           from: cfg.emailFrom,
+          replyTo: SUPPORT_EMAIL,
           to: input.to,
           subject: input.subject,
           text: input.text,

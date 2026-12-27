@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import type { AiConfigStatus } from "@/lib/ai";
+import { SUPPORT_EMAIL } from "@/lib/constants";
 
 interface AdminAccountRow {
   id: string;
@@ -66,14 +67,14 @@ export function AdminAccessPanel() {
   const [addingAdmin, setAddingAdmin] = useState(false);
 
   // Outbound email settings
-  const [emailProvider, setEmailProvider] = useState<"resend" | "brevo" | "smtp">("smtp");
-  const [emailFrom, setEmailFrom] = useState("");
+  const [emailProvider, setEmailProvider] = useState<"resend" | "brevo" | "smtp">("brevo");
+  const [emailFrom, setEmailFrom] = useState(`Insiders247 <${SUPPORT_EMAIL}>`);
   const [resendKey, setResendKey] = useState("");
   const [brevoKey, setBrevoKey] = useState("");
-  const [smtpHost, setSmtpHost] = useState("smtp.gmail.com");
+  const [smtpHost, setSmtpHost] = useState("smtp.hostinger.com");
   const [smtpPort, setSmtpPort] = useState("465");
   const [smtpSecure, setSmtpSecure] = useState(true);
-  const [smtpUser, setSmtpUser] = useState("");
+  const [smtpUser, setSmtpUser] = useState(SUPPORT_EMAIL);
   const [smtpPass, setSmtpPass] = useState("");
   const [savingEmail, setSavingEmail] = useState(false);
 
@@ -700,7 +701,7 @@ export function AdminAccessPanel() {
                 onClick={() => {
                   setEmailProvider("smtp");
                   if (!smtpHost || smtpHost.includes("mailpit")) {
-                    setSmtpHost("smtp.gmail.com");
+                    setSmtpHost("smtp.hostinger.com");
                     setSmtpPort("465");
                     setSmtpSecure(true);
                   }
@@ -711,7 +712,7 @@ export function AdminAccessPanel() {
                     : "text-[#5e5e5e]"
                 }`}
               >
-                Gmail / SMTP
+                Hostinger / SMTP
               </button>
               <button
                 type="button"
@@ -722,7 +723,7 @@ export function AdminAccessPanel() {
                     : "text-[#5e5e5e]"
                 }`}
               >
-                Resend API
+                Resend API (Recommended)
               </button>
               <button
                 type="button"
@@ -733,42 +734,80 @@ export function AdminAccessPanel() {
                     : "text-[#5e5e5e]"
                 }`}
               >
-                Brevo API
+                Brevo API (Free 300/day)
               </button>
             </div>
 
-            <form onSubmit={handleSaveEmail} className="space-y-3 text-xs">
+            <form
+              onSubmit={handleSaveEmail}
+              autoComplete="off"
+              className="space-y-3 text-xs"
+            >
               <div>
-                <label className="mb-1 block font-semibold text-[#334155]">
-                  Sender Name &amp; Email (From)
-                </label>
+                <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                  <label className="font-semibold text-[#334155]">
+                    Sender Name &amp; Email (From)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setEmailFrom(`Insiders247 <${SUPPORT_EMAIL}>`)}
+                    className="text-[11px] font-semibold text-[#4f46e5] hover:underline"
+                  >
+                    Use {SUPPORT_EMAIL}
+                  </button>
+                </div>
                 <input
                   type="text"
+                  name="insiders_email_from"
+                  autoComplete="off"
                   value={emailFrom}
                   onChange={(e) => setEmailFrom(e.target.value)}
-                  placeholder="Insiders247 <yourname@gmail.com>"
+                  placeholder={`Insiders247 <${SUPPORT_EMAIL}>`}
                   className="h-9 w-full rounded-lg border border-[#cbd5e1] px-3"
                 />
               </div>
 
               {emailProvider === "smtp" && (
                 <div className="space-y-2.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3">
-                  <div className="text-[11px] text-[#475569]">
-                    For <strong>Gmail</strong>: Host <code>smtp.gmail.com</code>,
-                    Port <code>465</code> (SSL), Username = your Gmail, Password =
-                    a 16-character <strong>Google App Password</strong>.
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#475569]">
+                    <span>
+                      For <strong>Hostinger Mail</strong>: Host{" "}
+                      <code>smtp.hostinger.com</code>, Port <code>465</code>{" "}
+                      (SSL), Username = <code>{SUPPORT_EMAIL}</code>.{" "}
+                      <span className="text-amber-700 font-medium">
+                        (Note: Railway Hobby blocks port 465/587 — use Brevo or
+                        Resend API below if SMTP times out.)
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmailFrom(`Insiders247 <${SUPPORT_EMAIL}>`);
+                        setSmtpHost("smtp.hostinger.com");
+                        setSmtpPort("465");
+                        setSmtpSecure(true);
+                        setSmtpUser(SUPPORT_EMAIL);
+                      }}
+                      className="rounded-full border border-[#4f46e5] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#4f46e5] hover:bg-[#eef2ff]"
+                    >
+                      Apply Hostinger Preset
+                    </button>
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     <input
                       type="text"
+                      name="insiders_smtp_host"
+                      autoComplete="off"
                       required
                       value={smtpHost}
                       onChange={(e) => setSmtpHost(e.target.value)}
-                      placeholder="smtp.gmail.com"
+                      placeholder="smtp.hostinger.com"
                       className="h-9 sm:col-span-2 rounded-lg border border-[#cbd5e1] bg-white px-2.5"
                     />
                     <input
                       type="number"
+                      name="insiders_smtp_port"
+                      autoComplete="off"
                       required
                       value={smtpPort}
                       onChange={(e) => setSmtpPort(e.target.value)}
@@ -779,20 +818,26 @@ export function AdminAccessPanel() {
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <input
                       type="text"
+                      name="insiders_smtp_user"
+                      autoComplete="off"
+                      data-lpignore="true"
                       required
                       value={smtpUser}
                       onChange={(e) => setSmtpUser(e.target.value)}
-                      placeholder="SMTP Username (e.g. you@gmail.com)"
+                      placeholder={SUPPORT_EMAIL}
                       className="h-9 rounded-lg border border-[#cbd5e1] bg-white px-2.5"
                     />
                     <input
                       type="password"
+                      name="insiders_smtp_pass"
+                      autoComplete="new-password"
+                      data-lpignore="true"
                       value={smtpPass}
                       onChange={(e) => setSmtpPass(e.target.value)}
                       placeholder={
                         emailStatus?.hasSmtpPass
                           ? "Leave blank to keep saved password"
-                          : "SMTP / App Password"
+                          : "Hostinger mailbox password"
                       }
                       className="h-9 rounded-lg border border-[#cbd5e1] bg-white px-2.5"
                     />
@@ -811,11 +856,15 @@ export function AdminAccessPanel() {
               {emailProvider === "resend" && (
                 <div className="space-y-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3">
                   <div className="text-[11px] text-[#475569]">
-                    Paste your <code>re_...</code> API key from Resend. Uses HTTPS
-                    (works reliably on every Railway plan).
+                    <strong>Best on Railway (HTTPS):</strong> In Resend → Domains,
+                    verify <code>insiders247.com</code> using Hostinger DNS, set
+                    From = <code>Insiders247 &lt;{SUPPORT_EMAIL}&gt;</code>, and
+                    paste your <code>re_...</code> key below.
                   </div>
                   <input
                     type="password"
+                    name="insiders_resend_key"
+                    autoComplete="new-password"
                     value={resendKey}
                     onChange={(e) => setResendKey(e.target.value)}
                     placeholder={
@@ -831,11 +880,15 @@ export function AdminAccessPanel() {
               {emailProvider === "brevo" && (
                 <div className="space-y-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-3">
                   <div className="text-[11px] text-[#475569]">
-                    Paste your <code>xkeysib-...</code> API key from Brevo (free
-                    300 emails/day, works on verified single sender email).
+                    <strong>Easiest on Railway (HTTPS, 300 free/day):</strong> In
+                    Brevo → Senders, add &amp; confirm <code>{SUPPORT_EMAIL}</code>{" "}
+                    (no extra DNS needed), then paste your <code>xkeysib-...</code>{" "}
+                    SMTP/API v3 key below.
                   </div>
                   <input
                     type="password"
+                    name="insiders_brevo_key"
+                    autoComplete="new-password"
                     value={brevoKey}
                     onChange={(e) => setBrevoKey(e.target.value)}
                     placeholder={
