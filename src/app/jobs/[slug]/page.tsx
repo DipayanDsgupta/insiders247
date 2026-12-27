@@ -18,7 +18,9 @@ import { ApplyJobButton } from "@/components/ApplyJobButton";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { RichDescription } from "@/components/RichDescription";
 import { getCurrentUser } from "@/lib/auth";
+import { computeDisplayedAppliesCount } from "@/lib/display-counts";
 import { prisma } from "@/lib/prisma";
+import { getAppliesDisplayConfig } from "@/lib/queries";
 import {
   formatRelativeTime,
   formatSummaryPreview,
@@ -55,7 +57,7 @@ export default async function JobDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [currentUser, job] = await Promise.all([
+  const [currentUser, job, displayConfig] = await Promise.all([
     getCurrentUser(),
     prisma.job.findUnique({
       where: { slug },
@@ -71,6 +73,7 @@ export default async function JobDetailPage({
         },
       },
     }),
+    getAppliesDisplayConfig(),
   ]);
 
   if (!job || !job.isActive) {
@@ -78,6 +81,11 @@ export default async function JobDetailPage({
   }
 
   const skills = parseSkills(job.skillsJson);
+  const displayedApplicants = computeDisplayedAppliesCount(
+    job.id,
+    job.clickCount,
+    displayConfig
+  );
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
@@ -138,7 +146,7 @@ export default async function JobDetailPage({
                 <span>•</span>
                 <span className="inline-flex items-center gap-1">
                   <MousePointerClick className="h-4 w-4" />
-                  {job.clickCount} applicants
+                  {displayedApplicants} applicants
                 </span>
               </div>
             </div>

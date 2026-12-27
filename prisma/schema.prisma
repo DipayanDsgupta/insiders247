@@ -98,6 +98,8 @@ model SyncConfig {
   groqApiKey             String?
   openrouterApiKey       String?
   anthropicApiKey        String?
+  appliesDisplayMode     String   @default("real")
+  appliesSyntheticMax    Int      @default(45)
   updatedAt              DateTime @updatedAt
 }
 

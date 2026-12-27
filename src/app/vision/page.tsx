@@ -14,7 +14,9 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { APP_NAME, SITE_DOMAIN, SUPPORT_EMAIL } from "@/lib/constants";
+import { computeGlobalActivityTotal } from "@/lib/display-counts";
 import { prisma } from "@/lib/prisma";
+import { getAppliesDisplayConfig } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -24,11 +26,23 @@ export const metadata: Metadata = {
 };
 
 export default async function VisionPage() {
-  const [activeJobs, companyCount, applicationCount] = await Promise.all([
-    prisma.job.count({ where: { isActive: true } }),
-    prisma.company.count(),
-    prisma.jobApplication.count(),
-  ]);
+  const [activeJobsList, companyCount, applicationCount, displayConfig] =
+    await Promise.all([
+      prisma.job.findMany({
+        where: { isActive: true },
+        select: { id: true, clickCount: true },
+      }),
+      prisma.company.count(),
+      prisma.jobApplication.count(),
+      getAppliesDisplayConfig(),
+    ]);
+
+  const activeJobs = activeJobsList.length;
+  const globalActivityTotal = computeGlobalActivityTotal({
+    realApplicationsCount: applicationCount,
+    activeJobs: activeJobsList,
+    config: displayConfig,
+  });
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-6">
@@ -104,7 +118,7 @@ export default async function VisionPage() {
               Global Candidate Activity
             </div>
             <div className="mt-1 text-2xl font-extrabold text-[#0f172a]">
-              {applicationCount}+ Tracked Flows
+              {globalActivityTotal.toLocaleString()}+ Tracked Flows
             </div>
             <div className="text-[11px] text-[#64748b]">
               Geo-telemetry, role readiness analytics &amp; instant match triage

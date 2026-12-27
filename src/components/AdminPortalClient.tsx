@@ -34,11 +34,16 @@ import {
 } from "lucide-react";
 import { AdminAccessPanel } from "@/components/AdminAccessPanel";
 import { AnalyticsPanel } from "@/components/AnalyticsPanel";
+import { AppliesDisplayControl } from "@/components/AppliesDisplayControl";
 import { CompanyBanner } from "@/components/CompanyBanner";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { CompanySyncPanel } from "@/components/CompanySyncPanel";
 import type { AnalyticsPayload } from "@/lib/analytics";
 import { BANNER_PRESETS } from "@/lib/banner-colors";
+import {
+  DEFAULT_APPLIES_DISPLAY_CONFIG,
+  type AppliesDisplayConfig,
+} from "@/lib/display-counts";
 import {
   JOB_CATEGORIES,
   JOB_TYPES,
@@ -57,6 +62,7 @@ interface AdminPortalClientProps {
   initialCompanies: CompanyWithCount[];
   initialSyncConfig: SyncConfigSummary;
   initialAnalytics: AnalyticsPayload;
+  initialDisplayConfig?: AppliesDisplayConfig;
 }
 
 type AdminTab = "post" | "sync" | "jobs" | "companies" | "analytics" | "security";
@@ -124,11 +130,14 @@ export function AdminPortalClient({
   initialCompanies,
   initialSyncConfig,
   initialAnalytics,
+  initialDisplayConfig = DEFAULT_APPLIES_DISPLAY_CONFIG,
 }: AdminPortalClientProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<AdminTab>("post");
   const [jobs, setJobs] = useState<JobWithCompany[]>(initialJobs);
   const [companies, setCompanies] = useState<CompanyWithCount[]>(initialCompanies);
+  const [displayConfig, setDisplayConfig] =
+    useState<AppliesDisplayConfig>(initialDisplayConfig);
 
   // Link fetcher state
   const [pasteUrl, setPasteUrl] = useState("");
@@ -205,6 +214,14 @@ export function AdminPortalClient({
       totalClicks,
     };
   }, [jobs, companies]);
+
+  const activeJobsForDisplay = useMemo(
+    () =>
+      jobs
+        .filter((j) => j.isActive)
+        .map((j) => ({ id: j.id, clickCount: j.clickCount })),
+    [jobs]
+  );
 
   const filteredJobs = useMemo(() => {
     const q = jobSearch.trim().toLowerCase();
@@ -1116,7 +1133,16 @@ export function AdminPortalClient({
 
       {/* TAB: Analytics & Location Heatmap */}
       {activeTab === "analytics" && (
-        <AnalyticsPanel initialAnalytics={initialAnalytics} />
+        <div className="space-y-5">
+          <AppliesDisplayControl
+            key={`analytics-${displayConfig.mode}-${displayConfig.syntheticMax}`}
+            initialConfig={displayConfig}
+            activeJobs={activeJobsForDisplay}
+            realApplicationsCount={initialAnalytics.summary.totalApplications}
+            onUpdated={setDisplayConfig}
+          />
+          <AnalyticsPanel initialAnalytics={initialAnalytics} />
+        </div>
       )}
 
       {/* TAB 1: Post Job via Referral Link */}
@@ -1907,7 +1933,15 @@ export function AdminPortalClient({
 
       {/* TAB 2: Manage Jobs */}
       {activeTab === "jobs" && (
-        <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-2xs">
+        <div className="space-y-5">
+          <AppliesDisplayControl
+            key={`jobs-${displayConfig.mode}-${displayConfig.syntheticMax}`}
+            initialConfig={displayConfig}
+            activeJobs={activeJobsForDisplay}
+            realApplicationsCount={initialAnalytics.summary.totalApplications}
+            onUpdated={setDisplayConfig}
+          />
+          <div className="rounded-xl border border-[#e2e8f0] bg-white p-5 shadow-2xs">
           <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h2 className="text-lg font-bold text-[#0f172a]">
@@ -2277,6 +2311,7 @@ export function AdminPortalClient({
                 </div>
               );
             })}
+          </div>
           </div>
         </div>
       )}

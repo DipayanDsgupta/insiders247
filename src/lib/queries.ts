@@ -1,3 +1,9 @@
+import {
+  computeDisplayedAppliesCount,
+  DEFAULT_APPLIES_DISPLAY_CONFIG,
+  normalizeAppliesDisplayConfig,
+  type AppliesDisplayConfig,
+} from "@/lib/display-counts";
 import { prisma } from "@/lib/prisma";
 import type {
   CompanySummary,
@@ -46,15 +52,41 @@ function serializeCompany(c: {
   };
 }
 
+export async function getAppliesDisplayConfig(): Promise<AppliesDisplayConfig> {
+  try {
+    const config = await prisma.syncConfig.findUnique({
+      where: { id: "default" },
+      select: {
+        appliesDisplayMode: true,
+        appliesSyntheticMax: true,
+      },
+    });
+    return normalizeAppliesDisplayConfig(
+      config?.appliesDisplayMode,
+      config?.appliesSyntheticMax
+    );
+  } catch {
+    return DEFAULT_APPLIES_DISPLAY_CONFIG;
+  }
+}
+
 export async function getActiveJobsWithCompanies(): Promise<JobWithCompany[]> {
-  const jobs = await prisma.job.findMany({
-    where: { isActive: true },
-    include: { company: true },
-    orderBy: [{ isFeatured: "desc" }, { createdAt: "desc" }],
-  });
+  const [jobs, displayConfig] = await Promise.all([
+    prisma.job.findMany({
+      where: { isActive: true },
+      include: { company: true },
+      orderBy: [{ isFeatured: "desc" }, { createdAt: "desc" }],
+    }),
+    getAppliesDisplayConfig(),
+  ]);
 
   return jobs.map((job) => ({
     ...job,
+    clickCount: computeDisplayedAppliesCount(
+      job.id,
+      job.clickCount,
+      displayConfig
+    ),
     company: serializeCompany(job.company),
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),

@@ -5,6 +5,7 @@ import { buildAnalyticsPayload } from "@/lib/analytics";
 import { isAdminAuthenticated } from "@/lib/auth";
 import {
   getAllJobsWithCompanies,
+  getAppliesDisplayConfig,
   getCompaniesWithActiveCounts,
   getSyncConfigSummary,
 } from "@/lib/queries";
@@ -23,12 +24,14 @@ export default async function AdminPage() {
     redirect("/admin/login");
   }
 
-  const [jobs, companies, syncConfig, analytics] = await Promise.all([
-    getAllJobsWithCompanies(),
-    getCompaniesWithActiveCounts(),
-    getSyncConfigSummary(),
-    buildAnalyticsPayload(),
-  ]);
+  const [jobs, companies, syncConfig, analytics, displayConfig] =
+    await Promise.all([
+      getAllJobsWithCompanies(),
+      getCompaniesWithActiveCounts(),
+      getSyncConfigSummary(),
+      buildAnalyticsPayload(),
+      getAppliesDisplayConfig(),
+    ]);
 
   return (
     <AdminPortalClient
@@ -36,6 +39,7 @@ export default async function AdminPage() {
       initialCompanies={companies}
       initialSyncConfig={syncConfig}
       initialAnalytics={analytics}
+      initialDisplayConfig={displayConfig}
     />
   );
 }
